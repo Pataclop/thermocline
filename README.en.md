@@ -250,6 +250,17 @@ toolbar restores it, after which "Re-read everything" brings it back.
 - **Export profile**: every computed series of the displayed dive — depth,
   temperature, gas, rate, ppO2, CNS, OTU, EAD, pressure, ceiling,
   supersaturation.
+- **Print** (`Ctrl+P`, or right-click a dive): a black-on-white sheet, with no
+  filled areas to save ink, showing the key figures and the depth and
+  temperature curves, the ascent rate, plus a blank area for a stamp. Small A5 (13.2 × 19 cm)
+  by default, A6, A5 and A4 available, on paper or as a PDF. One A4 page holds
+  two A5 sheets, small or not, or four A6 sheets.
+- **Number**: set your own dive number in the Logbook tab and the next dives
+  carry on from it. Dives marked as training
+  (pit, pool…) do not count and get a decimal (6.1). Or right-click a
+  selection to number it in sequence.
+- **Join**: did an ascent drill split the dive in two? Select the recordings,
+  right-click, "Join into a single dive". Reversible.
 - **Import a CSV**: takes back a logbook exported from this application or from
   another one, letting you choose which dives to add.
 

@@ -122,6 +122,8 @@ class Dive:
     avg_depth: float | None = None
     duration: int = 0
     """Duree de la plongee en secondes (hors palier de surface enregistre)."""
+    surface: int = 0
+    """Temps passe en surface entre deux enregistrements joints, en secondes."""
     sample_interval: int = 5
     temperature_min: float | None = None
     temperature_max: float | None = None
@@ -157,7 +159,7 @@ class Dive:
 
     @property
     def end_datetime(self) -> _dt.datetime:
-        return self.datetime + _dt.timedelta(seconds=self.duration)
+        return self.datetime + _dt.timedelta(seconds=self.duration + self.surface)
 
     @property
     def duration_label(self) -> str:

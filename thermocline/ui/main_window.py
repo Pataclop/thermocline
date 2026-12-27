@@ -5,10 +5,11 @@ from __future__ import annotations
 import csv
 import datetime as _dt
 import logging
+import re
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from .. import __version__, analytics, config, dates
+from .. import __version__, analytics, config, dates, sheet
 from ..analytics import LIMITS, DiveStats, Overview, pretty_duration
 from ..csv_import import CsvFormatError, annotate_known, import_rows, parse_csv_file
 from ..i18n import T, count_label
@@ -37,6 +38,7 @@ from .plots import (
     ZoomBar,
     sync_cursors,
 )
+from .printing import PrintableDive, PrintDialog
 from .settings_dialog import SettingsDialog
 from .widgets import CardRow, KeyValueTable, SectionTitle, scrollable
 from .workers import ImportWorker
@@ -167,7 +169,7 @@ class DiveTableModel(QtCore.QAbstractTableModel):
     def _display(row: DiveSummary, key: str) -> str:
         match key:
             case "number":
-                return str(row.number)
+                return row.number_text
             case "date":
                 return f"{row.started_at:%d/%m/%y %H:%M}"  # i18n: skip
             case "duration":
@@ -185,7 +187,7 @@ class DiveTableModel(QtCore.QAbstractTableModel):
     def _sort_value(row: DiveSummary, key: str):
         match key:
             case "number":
-                return row.number
+                return row.number + row.fraction / 1000
             case "date":
                 return row.started_at.timestamp()
             case "duration":
@@ -280,6 +282,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._action(carnet, T("Importer un CSV…"), self.import_csv)
         self._action(carnet, T("Exporter le carnet…"), self.export_csv, shortcut="Ctrl+E")
         self._action(carnet, T("Exporter le profil…"), self.export_profile_csv)
+        carnet.addSeparator()
+        self._action(carnet, T("Imprimer…"), lambda: self.print_dives(), shortcut="Ctrl+P")
         carnet.addSeparator()
         self._action(carnet, T("Quitter"), self.close, shortcut="Ctrl+Q")
 
@@ -380,6 +384,14 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         profile_export.clicked.connect(self.export_profile_csv)
         bar.addWidget(profile_export)
+
+        print_button = QtWidgets.QPushButton(T("Imprimer"))
+        print_button.setToolTip(
+            T("Imprimer la fiche de la plongée sélectionnée, en noir sur blanc "
+            "(A6, A5 ou A4)")
+        )
+        print_button.clicked.connect(lambda: self.print_dives())
+        bar.addWidget(print_button)
 
         settings_button = QtWidgets.QPushButton(T("Paramètres"))
         settings_button.setToolTip(
@@ -804,7 +816,24 @@ class MainWindow(QtWidgets.QMainWindow):
         form = QtWidgets.QFormLayout(form_box)
         form.setSpacing(8)
 
+        self.number_spin = QtWidgets.QSpinBox()
+        self.number_spin.setRange(0, 99999)
+        self.number_spin.setSpecialValueText(T("automatique"))
+        self.number_spin.setToolTip(
+            T("Votre numéro de plongée, affiché dans la liste et imprimé sur la "
+            "fiche. Les plongées suivantes continuent à partir de lui. Sur "
+            "« automatique », c'est le numéro qui suit la plongée précédente.")
+        )
         self.site_edit = QtWidgets.QLineEdit()
+        self.training_check = QtWidgets.QCheckBox(
+            T("Entraînement : ne pas compter comme une plongée")
+        )
+        self.training_check.setToolTip(
+            T("Reste dans la liste et s'imprime, avec un numéro à décimale (6.1), "
+            "mais ne compte ni dans la numérotation ni dans les statistiques.")
+        )
+        self.training_check.toggled.connect(self.number_spin.setDisabled)
+        self.site_edit.textEdited.connect(self._suggest_training)
         self.buddy_edit = QtWidgets.QLineEdit()
         self.rating_spin = QtWidgets.QSpinBox()
         self.rating_spin.setRange(0, 5)
@@ -823,7 +852,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.end_spin.setRange(0, 400)
         self.end_spin.setSuffix(T(" bar"))
 
+        form.addRow(T("Numéro"), self.number_spin)
         form.addRow(T("Site"), self.site_edit)
+        form.addRow("", self.training_check)
         form.addRow(T("Binôme"), self.buddy_edit)
         form.addRow(T("Note"), self.rating_spin)
         form.addRow(T("Bloc"), self.tank_spin)
@@ -902,6 +933,13 @@ class MainWindow(QtWidgets.QMainWindow):
             if rows
             else T("Base vide")
         )
+        training = sum(row.training for row in rows)
+        if training:
+            label = count_label(
+                len(rows) - training, "{count} plongée", "{count} plongées"
+            ) + count_label(
+                training, " · {count} entraînement", " · {count} entraînements"
+            )
         hidden = self.db.hidden_count()
         if hidden:
             label += count_label(hidden, " · {count} masquée", " · {count} masquées")
@@ -976,11 +1014,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.current_stats = stats
         samples = analytics.effective_samples(dive)
 
-        title = summary.site or T("Plongée n° {number}").format(number=summary.number)
+        title = sheet.title(summary)
         subtitle = (
             T("{long_datetime} · {label} · {water} · un point toutes les {sample_interval} s").format(long_datetime=dates.long_datetime(summary.started_at), label=dive.mode.label, water=T('eau douce') if dive.salinity == 'fresh' else T('eau de mer'), sample_interval=dive.sample_interval)
         )
-        self.dive_title.set_text(f"#{summary.number} · {title}", subtitle)
+        self.dive_title.set_text(f"#{summary.number_text} · {title}", subtitle)
 
         self._fill_cards(summary, dive, stats)
         self._fill_plots(dive, samples, stats)
@@ -1098,7 +1136,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.temp_depth_plot.show_points(stats.temp_vs_depth)
 
     def _fill_form(self, summary: DiveSummary) -> None:
+        self.number_spin.setValue(summary.dive_number or 0)
         self.site_edit.setText(summary.site)
+        self.training_check.setChecked(summary.training)
         self.buddy_edit.setText(summary.buddy)
         self.notes_edit.setPlainText(summary.notes)
         self.rating_spin.setValue(summary.rating)
@@ -1269,6 +1309,8 @@ class MainWindow(QtWidgets.QMainWindow):
     # -- statistiques globales ----------------------------------------------
 
     def _update_dashboard(self, rows: list[DiveSummary]) -> None:
+        # Fosses et piscines restent dans la liste, pas dans les statistiques.
+        rows = [row for row in rows if not row.training]
         overview = analytics.compute_overview(rows)
         if not rows:
             self.overview_cards.reset()
@@ -1411,7 +1453,7 @@ class MainWindow(QtWidgets.QMainWindow):
         def describe(summary: DiveSummary | None, value: str) -> str:
             if summary is None:
                 return "-"
-            place = summary.site or T("plongée n° {number}").format(number=summary.number)
+            place = summary.site or T("plongée n° {number}").format(number=summary.number_text)
             return f"{value} · {place} · {summary.started_at:%d/%m/%Y}"
 
         ordered = sorted(rows, key=lambda s: s.started_at)
@@ -1591,18 +1633,35 @@ class MainWindow(QtWidgets.QMainWindow):
             box.setDetailedText(details)
         box.exec()
 
+    def _suggest_training(self, site: str) -> None:
+        """Coche la case quand on tape « fosse » ou « piscine »; reste modifiable."""
+        if re.search(r"\b(fosse|piscine|pool)\b", site, re.IGNORECASE):
+            self.training_check.setChecked(True)
+
     def save_annotations(self) -> None:
         if self.current is None:
             return
+        # Le bloc n'est transmis que s'il a change: sans cela, enregistrer une
+        # simple note ferait passer le bloc suppose pour un bloc saisi.
+        entered = {
+            "tank_volume": self.tank_spin.value(),
+            "pressure_start": self.start_spin.value(),
+            "pressure_end": self.end_spin.value(),
+        }
+        tank = {
+            key: value
+            for key, value in entered.items()
+            if abs(value - getattr(self.current, key)) > 0.05
+        }
         self.db.update_annotations(
             self.current.uid,
             site=self.site_edit.text().strip(),
             buddy=self.buddy_edit.text().strip(),
             notes=self.notes_edit.toPlainText().strip(),
             rating=self.rating_spin.value(),
-            tank_volume=self.tank_spin.value(),
-            pressure_start=self.start_spin.value(),
-            pressure_end=self.end_spin.value(),
+            dive_number=self.number_spin.value(),
+            training=self.training_check.isChecked(),
+            **tank,
         )
         self.status.showMessage(T("Notes enregistrées."), 4000)
         self.reload(select_uid=self.current.uid)
@@ -1631,6 +1690,17 @@ class MainWindow(QtWidgets.QMainWindow):
         if not summaries:
             return
         menu = QtWidgets.QMenu(self)
+        print_action = menu.addAction(T("Imprimer…"))
+        number_action = menu.addAction(T("Numéroter…"))
+        training_action = menu.addAction(T("Entraînement (non compté)"))
+        training_action.setCheckable(True)
+        training_action.setChecked(all(summary.training for summary in summaries))
+        join_action = separate_action = None
+        if len(summaries) > 1:
+            join_action = menu.addAction(T("Joindre en une seule plongée"))
+        elif summaries[0].parts > 1:
+            separate_action = menu.addAction(T("Séparer les enregistrements joints"))
+        menu.addSeparator()
         if len(summaries) > 1:
             hide = menu.addAction(
                 T("Masquer ces {len} plongées (ne plus les importer)").format(len=len(summaries))
@@ -1640,10 +1710,64 @@ class MainWindow(QtWidgets.QMainWindow):
         menu.addSeparator()
         manage = menu.addAction(T("Gérer les plongées masquées…"))
         chosen = menu.exec(self.table.viewport().mapToGlobal(position))
-        if chosen is hide:
+        if chosen is None:
+            return
+        if chosen is print_action:
+            self.print_dives()
+        elif chosen is number_action:
+            self.number_dives(summaries)
+        elif chosen is training_action:
+            self.mark_training(summaries, training_action.isChecked())
+        elif chosen is join_action:
+            self.join_dives(summaries)
+        elif chosen is separate_action:
+            self.db.separate_dive(summaries[0].uid)
+            self.reload(select_uid=summaries[0].uid)
+        elif chosen is hide:
             self.hide_dives(summaries)
         elif chosen is manage:
             self.open_hidden_dialog()
+
+    def mark_training(self, summaries: list[DiveSummary], training: bool) -> None:
+        """Compte ou non la selection comme de vraies plongees."""
+        for summary in summaries:
+            self.db.update_annotations(summary.uid, training=training)
+        self.reload(select_uid=summaries[0].uid)
+
+    def join_dives(self, summaries: list[DiveSummary]) -> None:
+        """Reunit la selection, coupee par une remontee en surface."""
+        uid = self.db.join_dives(summary.uid for summary in summaries)
+        if uid is None:
+            self.status.showMessage(
+                T("Trop de temps en surface entre ces plongées pour les joindre."), 6000
+            )
+            return
+        self.reload(select_uid=uid)
+
+    def number_dives(self, summaries: list[DiveSummary]) -> None:
+        """Numerote la selection a la suite, de la plus ancienne a la plus recente."""
+        ordered = sorted(
+            (summary for summary in summaries if not summary.training),
+            key=lambda summary: summary.started_at,
+        )
+        if not ordered:
+            self.status.showMessage(
+                T("Les entraînements suivent la numérotation des plongées."), 6000
+            )
+            return
+        first, accepted = QtWidgets.QInputDialog.getInt(
+            self,
+            T("Numéroter les plongées"),
+            T("Numéro de la plus ancienne plongée sélectionnée ; les suivantes "
+              "sont numérotées à la suite :"),
+            max(ordered[0].number, 1),
+            1,
+            99999,
+        )
+        if not accepted:
+            return
+        self.db.number_dives([summary.uid for summary in ordered], first)
+        self.reload(select_uid=ordered[-1].uid)
 
     def hide_dives(self, summaries: list[DiveSummary]) -> None:
         """Retire une ou plusieurs plongees du carnet et interdit leur reimportation."""
@@ -1730,12 +1854,13 @@ class MainWindow(QtWidgets.QMainWindow):
                     "prof_max_m", "prof_moy_m", "temp_min_c", "temp_max_c",
                     "melanges", "eau", "site", "binome", "note", "bloc_l",
                     "pression_depart_bar", "pression_fin_bar", "commentaire",
+                    "numero_plongee", "entrainement",
                 ]
             )
             for row in rows:
                 writer.writerow(
                     [
-                        row.number,
+                        row.number_text,
                         f"{row.started_at:%Y-%m-%d}",
                         f"{row.started_at:%H:%M}",
                         row.mode.label,
@@ -1754,6 +1879,8 @@ class MainWindow(QtWidgets.QMainWindow):
                         f"{row.pressure_start:.0f}" if row.pressure_start else "",
                         f"{row.pressure_end:.0f}" if row.pressure_end else "",
                         row.notes.replace("\n", " "),
+                        row.dive_number or "",
+                        1 if row.training else "",
                     ]
                 )
         self.status.showMessage(T("Carnet exporté vers {path}").format(path=path), 8000)
@@ -1816,6 +1943,33 @@ class MainWindow(QtWidgets.QMainWindow):
                     ]
                 )
         self.status.showMessage(T("Profil exporté vers {path}").format(path=path), 8000)
+
+    def print_dives(self) -> None:
+        """Ouvre l'apercu avant impression, une page par plongee selectionnee."""
+        summaries = self._selected_summaries() or ([self.current] if self.current else [])
+        items = []
+        for summary in summaries:
+            dive = self.db.load_dive(summary.uid)
+            if dive is None:
+                continue
+            stats = analytics.compute(
+                dive,
+                tank_volume=summary.tank_volume,
+                pressure_start=summary.pressure_start,
+                pressure_end=summary.pressure_end,
+            )
+            items.append(PrintableDive(summary, dive, stats))
+        if not items:
+            QtWidgets.QMessageBox.information(
+                self, T("Imprimer"), T("Sélectionnez d'abord une plongée.")
+            )
+            return
+        dialog = PrintDialog(items, self.settings, self)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self.settings.print_format = dialog.fiche
+            self.settings.print_paper = dialog.paper
+            self._save_settings()
+            self.status.showMessage(dialog.done_message, 8000)
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802
         if self.settings.remember_geometry:

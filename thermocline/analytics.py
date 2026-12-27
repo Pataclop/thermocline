@@ -153,7 +153,7 @@ def effective_samples(dive: Dive) -> list[Sample]:
         return []
     if dive.mode is DiveMode.FREEDIVE or dive.duration <= 0:
         return dive.samples
-    trimmed = [s for s in dive.samples if s.time <= dive.duration]
+    trimmed = [s for s in dive.samples if s.time <= dive.duration + dive.surface]
     return trimmed or dive.samples
 
 
@@ -759,8 +759,7 @@ def _fill_months(months: Counter[str]) -> list[tuple[str, int]]:
 
 def surface_interval(previous: DiveSummary, current: DiveSummary) -> int | None:
     """Intervalle de surface entre deux plongees consecutives, en secondes."""
-    end = previous.started_at + _dt.timedelta(seconds=previous.duration)
-    delta = (current.started_at - end).total_seconds()
+    delta = (current.started_at - previous.ended_at).total_seconds()
     return int(delta) if delta >= 0 else None
 
 

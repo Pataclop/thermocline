@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--asc", action="store_true", help=T("de la plus ancienne à la plus récente"))
 
     stats = subparsers.add_parser("stats", help=T("statistiques d'une plongée ou du carnet"))
-    stats.add_argument("number", nargs="?", type=int, help=T("numéro de plongée"))
+    stats.add_argument("number", nargs="?", help=T("numéro de plongée"))
 
     hidden = subparsers.add_parser(
         "hidden", help=T("liste les plongées masquées, ou en restaure une")
@@ -75,7 +75,6 @@ def build_parser() -> argparse.ArgumentParser:
     hidden.add_argument(
         "--hide",
         metavar=T("NUMERO"),
-        type=int,
         help=T("masque la plongée portant ce numéro : elle quitte le carnet et "
         "ne sera plus importée"),
     )
@@ -172,7 +171,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
         print(result.message)
         for dive in result.added:
             print(
-                f"  #{dive.number} {dive.started_at:%d/%m/%Y %H:%M} "
+                f"  #{dive.number_text} {dive.started_at:%d/%m/%Y %H:%M} "
                 f"{dive.max_depth:5.1f} m  {dive.duration_label:>6}  {dive.gas_label}"
             )
         for error in result.errors:
@@ -202,7 +201,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
         for row in rows:
             temp = f"{row.temp_min:.0f}°" if row.temp_min is not None else "-"
             print(
-                f"{row.number:>4} {row.started_at:%d/%m/%Y %H:%M} "
+                f"{row.number_text:>4} {row.started_at:%d/%m/%Y %H:%M} "
                 f"{row.duration_label:>7} {row.max_depth:>6.1f}m "
                 f"{(row.avg_depth or 0):>6.1f}m {temp:>6}  "
                 f"{row.gas_label:<14} {row.site}"
@@ -217,8 +216,8 @@ def _cmd_stats(args: argparse.Namespace) -> int:
             print(T("Base vide."))
             return 0
         if args.number is None:
-            return _print_overview(rows)
-        matches = [row for row in rows if row.number == args.number]
+            return _print_overview([row for row in rows if not row.training])
+        matches = [row for row in rows if row.number_text == args.number]
         if not matches:
             print(T("Aucune plongée n° {number}.").format(number=args.number), file=sys.stderr)
             return 1
@@ -261,7 +260,7 @@ def _print_dive_stats(db: Database, summary) -> int:
         pressure_start=summary.pressure_start,
         pressure_end=summary.pressure_end,
     )
-    print(T("Plongée n° {number} — {datetime:%d/%m/%Y %H:%M} — {label}").format(number=summary.number, datetime=dive.datetime, label=dive.mode.label))
+    print(T("Plongée n° {number} — {datetime:%d/%m/%Y %H:%M} — {label}").format(number=summary.number_text, datetime=dive.datetime, label=dive.mode.label))
     print(T("  Site                  {site}").format(site=summary.site or "-"))
     print(T("  Durée                 {pretty_duration}").format(pretty_duration=pretty_duration(stats.duration)))
     print(T("  Profondeur max        {max_depth:.1f} m (atteinte à {pretty_duration})").format(max_depth=stats.max_depth, pretty_duration=pretty_duration(stats.time_to_max_depth)))
@@ -285,7 +284,7 @@ def _print_dive_stats(db: Database, summary) -> int:
 def _cmd_hidden(args: argparse.Namespace) -> int:
     with Database(args.db) as db:
         if args.hide is not None:
-            matches = [row for row in db.list_dives() if row.number == args.hide]
+            matches = [row for row in db.list_dives() if row.number_text == args.hide]
             if not matches:
                 print(T("Aucune plongée n° {hide}.").format(hide=args.hide), file=sys.stderr)
                 return 1

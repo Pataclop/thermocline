@@ -2,6 +2,35 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Non publié · Unreleased
+
+### Français
+
+- **Impression d'une plongée** (`Ctrl+P`) : fiche en noir sur blanc avec les
+  valeurs importantes et les courbes de profondeur, de température et de vitesse de remontée. A5 réduit
+  (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en PDF, plusieurs fiches par feuille
+  si on veut, avec une place libre pour le tampon.
+- **Numéro de plongée** personnel, facultatif, affiché et imprimé.
+- **Joindre** des enregistrements coupés par une remontée en surface en une
+  seule plongée, par clic droit ; réversible.
+- **Entraînements** (fosse, piscine…) gardés dans le carnet sans être comptés comme des
+  plongées : numéro à décimale (6.1), hors statistiques.
+- **Corrigé** : enregistrer une note ne fait plus passer le bloc supposé pour un
+  bloc saisi.
+
+### English
+
+- **Print a dive** (`Ctrl+P`): a black-on-white sheet with the key figures and
+  the depth, temperature and ascent rate curves. Small A5
+  (13.2 × 19 cm) by default, A6, A5 and A4 available, on paper
+  or as a PDF, several sheets per page if wanted, with room for a stamp.
+- Optional personal **dive number**, shown and printed.
+- **Join** recordings split by a trip to the surface into a single dive, by
+  right-click; reversible.
+- **Training dives** (pit, pool…) stay in the logbook without counting as dives: decimal
+  number (6.1), not in the statistics.
+- **Fixed**: saving a note no longer marks the assumed tank as entered.
+
 ## 1.1.0
 
 ### Français

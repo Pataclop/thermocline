@@ -257,6 +257,17 @@ plongées de l'ancien propriétaire. La plongée reste dans l'appareil : le bout
 - **Exporter le profil** : toutes les séries calculées de la plongée affichée —
   profondeur, température, gaz, vitesse, ppO2, CNS, OTU, PEA, pression, plafond,
   sursaturation.
+- **Imprimer** (`Ctrl+P`, ou clic droit sur une plongée) : une fiche en noir
+  sur blanc, sans aplat pour économiser l'encre, avec les valeurs importantes et
+  la courbe de profondeur et de température, la vitesse de remontée, et une place libre pour le tampon.
+  A5 réduit (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en
+  PDF. Une feuille A4 reçoit deux fiches A5, réduites ou non, ou quatre fiches A6.
+- **Numéroter** : votre propre numéro de plongée se saisit dans l'onglet Carnet ;
+  les suivantes continuent à partir de lui. Les plongées marquées
+  « Entraînement » (fosse, piscine…) ne comptent pas et prennent une décimale (6.1). Un clic droit sur une sélection permet aussi de la
+  numéroter à la suite.
+- **Joindre** : une remontée d'exercice coupe la plongée en deux ? Sélectionnez
+  les enregistrements, clic droit, « Joindre en une seule plongée ». Réversible.
 - **Importer un CSV** : reprend un carnet exporté depuis cette application ou
   depuis un autre logiciel, en vous laissant choisir les plongées à ajouter.
 

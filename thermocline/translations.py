@@ -177,6 +177,82 @@ EN: dict[str, str] = {
     "Exporter le carnet…": "Export logbook…",
     "Exporter le profil…": "Export profile…",
     "Quitter": "Quit",
+    # -- impression ---------------------------------------------------------
+    "Imprimer…": "Print…",
+    "Imprimer": "Print",
+    "Imprimer la fiche de la plongée sélectionnée, en noir sur blanc "
+    "(A6, A5 ou A4)": (
+        "Print a sheet for the selected dive, in black on white (A6, A5 or A4)"
+    ),
+    "Fiche": "Sheet",
+    "A5 réduit": "Small A5",
+    "Feuille": "Paper",
+    "{paper}, une fiche": "{paper}, one sheet",
+    "{paper}, {count} fiches par feuille": "{paper}, {count} sheets per page",
+    "Numéro": "Number",
+    "automatique": "automatic",
+    "Votre numéro de plongée, affiché dans la liste et imprimé sur la "
+    "fiche. Les plongées suivantes continuent à partir de lui. Sur "
+    "« automatique », c'est le numéro qui suit la plongée précédente.": (
+        "Your own dive number, shown in the list and printed on the sheet. "
+        "The following dives carry on from it. On \"automatic\", it is the "
+        "number after the previous dive."
+    ),
+    "Entraînement": "Training",
+    "{count} plongée": "{count} dive",
+    "{count} plongées": "{count} dives",
+    " · {count} entraînement": " · {count} training",
+    " · {count} entraînements": " · {count} training",
+    "Entraînement (non compté)": "Training (not counted)",
+    "Entraînement : ne pas compter comme une plongée": (
+        "Training: do not count as a dive"
+    ),
+    "Reste dans la liste et s'imprime, avec un numéro à décimale (6.1), "
+    "mais ne compte ni dans la numérotation ni dans les statistiques.": (
+        "Stays in the list and can be printed, with a decimal number (6.1), "
+        "but counts neither in the numbering nor in the statistics."
+    ),
+    "Les entraînements suivent la numérotation des plongées.": (
+        "Training dives follow the numbering of the dives."
+    ),
+    "Joindre en une seule plongée": "Join into a single dive",
+    "Séparer les enregistrements joints": "Split the joined recordings",
+    "Trop de temps en surface entre ces plongées pour les joindre.": (
+        "Too much surface time between these dives to join them."
+    ),
+    "Numéroter…": "Number…",
+    "Numéroter les plongées": "Number dives",
+    "Numéro de la plus ancienne plongée sélectionnée ; les suivantes "
+    "sont numérotées à la suite :": (
+        "Number of the oldest selected dive; the following ones are numbered "
+        "in sequence:"
+    ),
+    "Enregistrer en PDF…": "Save as PDF…",
+    "Enregistrer en PDF": "Save as PDF",
+    "plongee-{moment:%Y%m%d-%H%M}.pdf": "dive-{moment:%Y%m%d-%H%M}.pdf",
+    "Fiche enregistrée dans {path}": "Sheet saved to {path}",
+    "Envoyé à l'imprimante.": "Sent to the printer.",
+    "L'impression a échoué. Vérifiez l'imprimante, ou que le "
+    "fichier n'est pas ouvert ailleurs.": (
+        "Printing failed. Check the printer, or that the file is not open elsewhere."
+    ),
+    "Le système ne propose aucune imprimante. Sous Windows, vérifiez "
+    "que le service « Spouleur d'impression » est démarré.\n\n"
+    "En attendant, la fiche peut être enregistrée en PDF.": (
+        "The system offers no printer. On Windows, check that the \"Print "
+        "Spooler\" service is running.\n\nMeanwhile, the sheet can be saved "
+        "as a PDF."
+    ),
+    "Cette imprimante ne propose pas le format {paper}. Imprimer sur "
+    "une feuille A4, à découper ?": (
+        "This printer does not offer the {paper} size. Print on an A4 page, to "
+        "be cut out?"
+    ),
+    "Aucun profil enregistré": "No profile recorded",
+    "Note : {rating}/5": "Rating: {rating}/5",
+    "Temp. max": "Max temp",
+    "Heures": "Time",
+    "Pression": "Pressure",
     "&Outils": "&Tools",
     "Plongées masquées…": "Hidden dives…",
     "Rafraîchir les ports série": "Refresh serial ports",
@@ -317,6 +393,7 @@ EN: dict[str, str] = {
     "Charge (% M-value)": "Loading (% of M-value)",
     "Demi-vie du compartiment (min)": "Compartment half-time (min)",
     "Vitesse verticale": "Vertical rate",
+    "Remontée": "Ascent",
     "Pression du bloc": "Tank pressure",
     "Temps par tranche de 3 m": "Time per 3 m band",
     "Répartition des vitesses verticales": "Vertical rate distribution",

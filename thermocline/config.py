@@ -158,6 +158,10 @@ class Settings:
     db_path: str = ""
     """Vide = base par defaut dans le dossier de l'application."""
     export_dir: str = ""
+    print_format: str = "A5R"
+    """Dernier format d'impression choisi: `A6`, `A5R` (A5 réduit), `A5` ou `A4`."""
+    print_paper: str = "A4"
+    """Feuille mise dans l'imprimante; plusieurs fiches y tiennent parfois."""
 
     # -- champs non exposes dans la boite de dialogue
     last_port: str = ""
