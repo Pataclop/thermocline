@@ -110,7 +110,8 @@ class SheetTests(unittest.TestCase):
 try:
     from PyQt6 import QtCore, QtGui, QtWidgets
 
-    from thermocline.ui import printing, sheets
+    from thermocline import sheets
+    from thermocline.ui import printing
 except ImportError:  # pragma: no cover - bibliotheques graphiques absentes
     printing = None
 
@@ -245,7 +246,7 @@ class PrintingTests(unittest.TestCase):
             path = places.zone_path(43.01, 5.0)
             path.write_text("{", encoding="utf-8")
             # Un fond de carte abime n'empeche pas d'imprimer.
-            with self.assertLogs("thermocline.ui.sheets.mapstyle", "WARNING"):
+            with self.assertLogs("thermocline.sheets.mapstyle", "WARNING"):
                 self.assertEqual(
                     printing.render_image([item], "A6", "A6", 60, look), without)
             path.write_text(json.dumps(zone), encoding="utf-8")

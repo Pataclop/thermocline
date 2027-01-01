@@ -65,7 +65,7 @@ home = pathlib.Path(os.environ["THERMOCLINE_HOME"])
 (home / "dives.sqlite").touch()
 from thermocline import mobile
 assert sys.argv[1] in mobile.__file__, mobile.__file__
-for name in ("demo", "dives", "overview", "settings", "sites"):
+for name in ("demo", "dives", "overview", "settings", "sites", "designs"):
     answer = json.loads(mobile.call(name))
     assert "ok" in answer, answer
 mobile.session().close()
@@ -121,9 +121,10 @@ class PageTest(unittest.TestCase):
         self.assertTrue(policy.startswith("default-src 'none'"))
         self.assertNotIn("unsafe-inline", policy)
         self.assertNotIn("'unsafe-eval'", policy)
-        hosts = set(re.findall(r"https://[\w.]+", policy))
+        hosts = set(re.findall(r"https://[\w.-]+", policy))
         self.assertEqual(hosts, {
-            "https://cdn.jsdelivr.net", "https://api.github.com", "https://tile.openstreetmap.org"})
+            "https://cdn.jsdelivr.net", "https://api.github.com", "https://tile.openstreetmap.org",
+            "https://overpass-api.de"})
 
     def test_one_single_version_of_pyodide(self) -> None:
         version = re.search(r'PYODIDE = "([\d.]+)"', read("js/platform/browser.js"))[1]

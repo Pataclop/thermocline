@@ -28,7 +28,7 @@ const row = (dive, selected) => el("li", {},
         dive.training && el("em", {}, t("training_tag")),
         dive.demo && el("em", {}, t("demo_tag")))),
     el("span", { class: "figures" },
-      el("strong", {}, `${dive.max_depth.toFixed(1)} m`),
+      el("strong", {}, dive.depth_text),
       el("small", {}, dive.duration_text))));
 
 /** Bouton qui montre l'etat de la synchronisation et la lance. */

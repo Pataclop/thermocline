@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -67,6 +69,62 @@ class MobileTest(unittest.TestCase):
         total = self.ok("overview")["total"]
         self.ok("save", uid=self.ok("dives")[0]["uid"], fields={"training": True})
         self.assertEqual(self.ok("overview")["total"], total - 1)
+
+    def test_a_dive_remembered_without_measures_shows_no_false_zero(self) -> None:
+        self.ok("demo")
+        before = self.ok("overview")
+        self.ok("import_csv", text="date,heure,prof_max_m,duree_s,site,numero_plongee\n"
+                                   "2020-06-15,10:00,0,0,Digue,1\n")
+        after = self.ok("overview")
+        self.assertEqual(after["total"], before["total"] + 1)
+        for name in ("avg_depth", "avg_duration_text", "depth_buckets", "duration_buckets"):
+            self.assertEqual(after[name], before[name], name)
+        row = self.ok("dives")[-1]
+        self.assertEqual((row["depth_text"], row["duration_text"]), ("-", "-"))
+        dive = self.ok("dive", uid=row["uid"])
+        known = {card["label"]: card["value"] for card in dive["cards"]}
+        self.assertEqual({known[name] for name in ("Prof. max", "Durée", "Prof. moy", "Remontée max")}, {"-"})
+        self.assertNotIn("0.0 m", str(dive["cards"]))
+
+    def test_every_design_becomes_marks_for_the_page(self) -> None:
+        # Les styles que la page mesure: un design qui en demande un autre echoue ici.
+        script = (Path(__file__).parent.parent / "web/js/sheet.js").read_text(encoding="utf-8")
+        roles = re.findall(r"^  (\w+): '", script, re.MULTILINE)
+        styles = [f"{role}-{weight}" for role in roles for weight in (400, 700)]
+        styles += re.findall(r'"(\w+-\d+i?)"', script)
+        widths = {style: {"n": 0.55, " ": 0.3} for style in styles}
+        players = set(re.findall(r'^    "?([a-z-]+)"?: \(', script, re.MULTILINE))
+
+        self.ok("demo")
+        uid = self.ok("dives")[0]["uid"]
+        self.ok("save", uid=uid, fields={"site": "Calanque", "buddy": "Camille", "rating": 4})
+        designs = [name for name, _ in self.ok("designs")]
+        self.assertEqual(len(designs), 6)
+        sheets = {
+            design: self.ok("draw_sheet", uid=uid, design=design, speed=True, map=True, widths=widths)
+            for design in designs
+        }
+        for design, drawn in sheets.items():
+            self.assertIn("Calanque", str(drawn["marks"]), design)
+            self.assertLessEqual({mark[0] for mark in drawn["marks"]}, players)
+            self.assertFalse(drawn["placed"])
+            self.assertIsNone(drawn["zone"])
+
+        # Le site place, la page recoit la question a poser; puis la carte apparait.
+        self.ok("set_position", site="Calanque", lat=43.01, lon=5.0)
+        ask = {"uid": uid, "design": "lagon", "speed": False, "map": True, "widths": widths}
+        zone = self.ok("draw_sheet", **ask)["zone"]
+        self.assertIn("coastline", zone["query"])
+        self.assertTrue(self.error("save_zone", lat=43.01, lon=5.0, content='{"elements": [], "remark": "non"}'))
+        coast = [{"lat": 43.0, "lon": 4.0}, {"lat": 43.0, "lon": 6.0}]
+        self.ok("save_zone", lat=zone["lat"], lon=zone["lon"], content=json.dumps({"elements": [
+            {"type": "way", "tags": {"natural": "coastline"}, "geometry": coast}]}))
+        drawn = self.ok("draw_sheet", **ask)
+        self.assertIsNone(drawn["zone"])
+        if importlib.util.find_spec("shapely"):
+            self.assertIn("© OpenStreetMap", str(drawn["marks"]))
+        self.assertNotIn(
+            "© OpenStreetMap", str(self.ok("draw_sheet", **{**ask, "map": False})["marks"]))
 
     def test_hiding_and_restoring(self) -> None:
         self.ok("demo")

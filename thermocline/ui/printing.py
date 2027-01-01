@@ -1,6 +1,6 @@
 """Impression d'une plongee: fiche en couleur, ou classique en noir sur blanc.
 
-Les designs en couleur sont dans `sheets/`; la fiche classique, traits fins et
+Les designs en couleur sont dans `thermocline/sheets/`; la fiche classique, traits fins et
 aucun aplat, est dessinee ici. `draw_sheet` est la seule entree: l'apercu,
 l'imprimante et le PDF l'appellent tous les trois, ce qu'on voit est ce qui sort.
 """
@@ -13,12 +13,12 @@ from dataclasses import dataclass
 
 from PyQt6 import QtCore, QtGui, QtPrintSupport, QtWidgets
 
-from .. import analytics, config, dates, places, sheet
+from .. import analytics, config, dates, places, sheet, sheets
 from ..analytics import DiveStats
 from ..i18n import T
 from ..models import Dive, Sample
 from ..storage import DiveSummary
-from . import sheets
+from . import qtcanvas
 
 MARGIN = 7.0
 """Marge en mm: la plupart des imprimantes laissent 4 a 6 mm de blanc."""
@@ -137,10 +137,11 @@ def draw_sheet(
 ) -> None:
     """Dessine une fiche a l'origine du peintre; `unit` = pixels par mm."""
     if look.colored:
-        sheets.draw(
-            painter, look.design, item.summary, item.dive, item.stats, paper, unit,
-            look.speed, places.find(item.summary.site) if look.map else None,
-        )
+        with qtcanvas.fitted(painter, paper, unit) as canvas:
+            sheets.draw(
+                canvas, look.design, item.summary, item.dive, item.stats,
+                look.speed, places.find(item.summary.site) if look.map else None,
+            )
         return
     width, height = sheet.FICHE_SIZES[paper]
     # Une A4 n'a pas besoin de caracteres deux fois plus gros qu'une A6.

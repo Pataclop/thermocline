@@ -25,6 +25,9 @@ La même page (`web/`) sert partout. Elle parle au carnet, écrit en Python
 | `sites` / `position` / `set_position` | / `site` / `site, lat, lon` | positions |
 | `overview` | | statistiques |
 | `settings` / `set_settings` | / `values` | réglages |
+| `designs` | | styles de fiche : `[nom, titre]` |
+| `draw_sheet` | `uid, design, speed, map, widths` | la fiche, en traits à dessiner sur un canvas : `width, height` (mm), `marks, placed, zone`. Si `zone` est rempli, la page pose cette question à OpenStreetMap, appelle `save_zone`, puis redemande la fiche |
+| `save_zone` | `lat, lon, content` | range les alentours d'un site |
 | `import_csv` | `text` | `message, added, errors` |
 | `demo` / `clear_demo` | | plongées inventées |
 | `sync_start` / `sync_step` | `repository` / `status, body` | voir plus bas |
@@ -58,6 +61,9 @@ L'application expose `window.ThermoclineAndroid` :
   la réponse arrive par `window.thermoclineReply(id, json)` (json : texte) ;
 - l'avancement arrive par `window.thermoclineProgress(texte)` ;
 - un câble branché est annoncé par `window.thermoclineCable(true|false)` ;
-- `getSecret(nom)` / `setSecret(nom, valeur)` gardent la clé d'accès.
+- `getSecret(nom)` / `setSecret(nom, valeur)` gardent la clé d'accès ;
+- `fullscreen(mode)` masque ou rend les barres du système ;
+- `deliverImage(id, nom, base64, partager)` range une image dans la galerie, ou
+  ouvre le partage d'Android.
 
 Toutes les commandes Python passent par un seul et même fil.

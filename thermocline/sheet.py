@@ -32,7 +32,7 @@ FICHE_SIZES: dict[str, tuple[float, float]] = {
 DEFAULT_FICHE = "A5R"
 
 
-#: Designs de fiche: le classique en noir et blanc, puis ceux de `ui/sheets`.
+#: Designs de fiche: le classique en noir et blanc, puis ceux de `sheets/`.
 DESIGNS = ("classique", "aquarelle", "lagon", "abysses", "retro", "maree", "grandbleu")
 DEFAULT_DESIGN = "aquarelle"
 
@@ -116,8 +116,8 @@ def parameters(
     high = stats.temp_max if stats.temp_max is not None else summary.temp_max
 
     rows: list[tuple[str, str]] = [
-        (T("Prof. max"), f"{stats.max_depth:.1f} m"),
-        (T("Durée"), pretty_duration(stats.duration)),
+        (T("Prof. max"), f"{stats.max_depth:.1f} m" if stats.max_depth else "-"),
+        (T("Durée"), pretty_duration(stats.duration) if stats.duration else "-"),
     ]
     if average:
         rows.append((T("Prof. moy"), f"{average:.1f} m"))
@@ -125,7 +125,8 @@ def parameters(
         rows.append((T("Temp. min"), f"{low:.1f} °C"))
     if high is not None:
         rows.append((T("Temp. max"), f"{high:.1f} °C"))
-    rows.append((T("Heures"), f"{summary.started_at:%H:%M} – {end:%H:%M}"))
+    if stats.duration:
+        rows.append((T("Heures"), f"{summary.started_at:%H:%M} – {end:%H:%M}"))
     if dive.gasmixes:
         rows.append((T("Mélange"), dive.gas_label))
     if stats.max_ppo2:

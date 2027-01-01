@@ -35,6 +35,10 @@ function ask(send) {
   });
 }
 
+/** Rend le message a afficher, s'il y en a un. */
+const deliver = (name, canvas, share) =>
+  ask((id) => native.deliverImage(id, name, canvas.toDataURL("image/png").split(",")[1], share));
+
 export default {
   name: "android",
   start: async () => {},
@@ -51,6 +55,9 @@ export default {
     }
   },
   cancelRead: null,
+  fullscreen: (mode) => native.fullscreen(mode),
+  shareImage: (name, canvas) => deliver(name, canvas, true),
+  saveImage: (name, canvas) => deliver(name, canvas, false),
   isVolatile: () => false,
   getSecret: async (name) => native.getSecret(name) || "",
   setSecret: async (name, value) => native.setSecret(name, value),

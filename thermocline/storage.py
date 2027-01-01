@@ -201,8 +201,13 @@ class DiveSummary:
 
     @property
     def duration_label(self) -> str:
+        """Une duree de zero veut dire que personne ne l'a notee."""
         m, s = divmod(max(self.duration, 0), 60)
-        return f"{m}:{s:02d}"
+        return f"{m}:{s:02d}" if self.duration > 0 else "-"
+
+    @property
+    def depth_label(self) -> str:
+        return f"{self.max_depth:.1f} m" if self.max_depth > 0 else "-"
 
     @property
     def gas_label(self) -> str:
@@ -213,7 +218,7 @@ class DiveSummary:
         """Libelle court, pour les messages et la liste des plongees masquees."""
         place = f" · {self.site}" if self.site else ""
         return (
-            f"{self.started_at:%d/%m/%Y %H:%M} · {self.max_depth:.1f} m · "
+            f"{self.started_at:%d/%m/%Y %H:%M} · {self.depth_label} · "
             f"{self.duration_label}{place}"
         )
 

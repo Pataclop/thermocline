@@ -14,14 +14,17 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from PyQt6 import QtCore, QtGui
-from shapely import STRtree
-from shapely.geometry import LineString, Polygon, box
-from shapely.geometry import Point as Spot
-from shapely.ops import linemerge, polygonize, unary_union
-
-from ...places import REACH_KM, coordinates, on_land, outlines, zone_path
-from .canvas import CENTER, LEFT, RIGHT, Canvas, Data, Point, color, mix
+from ..places import REACH_KM, coordinates, on_land, outlines, zone_path
+from .canvas import CENTER, LEFT, RIGHT, Canvas, Data, Outline, Point, color, mix
+from .geometry import (
+    LineString,
+    Polygon,
+    box,
+    land_votes,
+    linemerge,
+    polygonize,
+    unary_union,
+)
 from .mapstyle import Style
 
 WIDE_KM = 15.0
@@ -127,35 +130,19 @@ def shore_to_land(coast: list[LineString], frame: Polygon) -> object:
     if not lines:
         return frame
     faces = list(polygonize(unary_union([*lines, frame.boundary])))
-    votes = [0] * len(faces)
-    tree = STRtree(faces)
-    for part in lines:
-        points = list(part.coords)
-        for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            long = math.hypot(x1 - x0, y1 - y0)
-            if long < 1e-6:
-                continue
-            for side in (1, -1):
-                spot = Spot((x0 + x1) / 2 - side * (y1 - y0) / long * 1e-4,
-                            (y0 + y1) / 2 + side * (x1 - x0) / long * 1e-4)
-                for index in tree.query(spot, predicate="within"):
-                    votes[index] += side
+    votes = land_votes(faces, lines)
     return unary_union([face for face, vote in zip(faces, votes) if vote > 0])
 
 
 # -- dessin ----------------------------------------------------------------
 
 
-def path(c: Canvas, shape, x: float, y: float, scale: float) -> QtGui.QPainterPath:
-    """Formes en kilometres vers un trace; `x, y` est la place du site."""
-    found = QtGui.QPainterPath()
-    found.setFillRule(QtCore.Qt.FillRule.OddEvenFill)
+def path(shape, x: float, y: float, scale: float) -> Outline:
+    """Formes en kilometres vers leurs contours en mm; `x, y` est la place du site."""
+    found: list[tuple[list[Point], bool]] = []
 
     def add(points: Iterable[Point], closed: bool) -> None:
-        found.addPolygon(QtGui.QPolygonF([
-            QtCore.QPointF((x + a * scale) * c.u, (y - b * scale) * c.u) for a, b in points]))
-        if closed:
-            found.closeSubpath()
+        found.append(([(x + a * scale, y - b * scale) for a, b in points], closed))
 
     for part in getattr(shape, "geoms", [shape]):
         if part.is_empty:
@@ -169,21 +156,11 @@ def path(c: Canvas, shape, x: float, y: float, scale: float) -> QtGui.QPainterPa
     return found
 
 
-def put(c: Canvas, shape: QtGui.QPainterPath, fill=None, stroke=None, width=.2) -> None:
-    c._pen(stroke, width)
-    c._brush(fill)
-    c.p.drawPath(shape)
-
-
 def halo_text(c: Canvas, x, y, text, size, ink, halo, align=LEFT, **style) -> None:
     """Texte cerne de la couleur du fond, lisible sur la carte."""
-    font = c.font(size, **style)
     wide = c.width(text, size, **style)
     x -= {LEFT: 0, CENTER: wide / 2, RIGHT: wide}[align]
-    letters = QtGui.QPainterPath()
-    letters.addText(QtCore.QPointF(x * c.u, (y + size * .36) * c.u), font, text)
-    put(c, letters, None, color(halo, .85), size * .32)
-    put(c, letters, ink)
+    c.halo(x, y + size * .36, text, size, ink, color(halo, .85), **style)
 
 
 def pin(c: Canvas, x: float, y: float, size: float, style: Style) -> None:
@@ -226,10 +203,7 @@ def globe(c: Canvas, x: float, y: float, r: float, lat: float, lon: float,
 
     c.circle(x, y, r * 1.07, color(style.glow or style.sea, .35))
     c.circle(x, y, r, style.sea)
-    disc = QtGui.QPainterPath()
-    disc.addEllipse(QtCore.QPointF(x * c.u, y * c.u), r * c.u, r * c.u)
-    c.p.save()
-    c.p.setClipPath(disc)
+    c.clip_circle(x, y, r)
     if style.paint:
         blotches(c, x - r, y - r, 2 * r, 2 * r, style, 5)
     for step in range(-60, 90, 30):
@@ -246,7 +220,7 @@ def globe(c: Canvas, x: float, y: float, r: float, lat: float, lon: float,
     # Ombre du bord: des anneaux presque transparents donnent le volume.
     for i in range(7):
         c.circle(x, y, r * (1 - i * .025), None, color(style.ink, .045), r * .05 * (7 - i) / 4)
-    c.p.restore()
+    c.unclip()
     c.circle(x, y, r, None, color(style.shore, .8), .2)
     a, b, _ = project(lon, lat)
     return x + a * r, y - b * r
@@ -303,24 +277,17 @@ def area(c: Canvas, x: float, y: float, w: float, h: float, lat: float, lon: flo
     scale = w / WIDE_KM
     east, north = drift(around, h / scale)
     cx, cy = x + w / 2 - east * scale, y + h / 2 + north * scale
-    p = c.p
 
-    def at(shape, dx: float = 0.0, dy: float = 0.0) -> QtGui.QPainterPath:
-        return path(c, shape, cx + dx, cy + dy, scale)
+    def at(shape, dx: float = 0.0, dy: float = 0.0) -> Outline:
+        return path(shape, cx + dx, cy + dy, scale)
 
-    p.save()
-    window = QtGui.QPainterPath()
-    u = c.u
     if style.paint:
         # Deux bords decales: la peinture deborde un peu, comme sur du papier.
         for seed, alpha in ((11, .22), (12, .35)):
             c.shape(torn(x - .5, y - .5, w + 1, h + 1, seed, .8), color(style.sea, alpha))
-        window.addPolygon(c._polygon(torn(x, y, w, h, 13, .6)))
-        window.closeSubpath()
+        c.clip(torn(x, y, w, h, 13, .6))
     else:
-        window.addRoundedRect(QtCore.QRectF(x * u, y * u, w * u, h * u),
-                              style.radius * u, style.radius * u)
-    p.setClipPath(window)
+        c.clip_rect(x, y, w, h, style.radius)
     c.rect(x - 2, y - 2, w + 4, h + 4, style.sea)
     if style.paint:
         blotches(c, x, y, w, h, style, 21)
@@ -328,33 +295,32 @@ def area(c: Canvas, x: float, y: float, w: float, h: float, lat: float, lon: flo
     wet = around.water
     # Lignes d'eau le long des cotes, comme sur les cartes marines anciennes.
     for index, reach in enumerate((.75, .48, .24)):
-        put(c, at(around.land.buffer(reach).simplify(.02)), color("#ffffff", .20 + .05 * index))
+        c.outline(at(around.land.buffer(reach).simplify(.02)), color("#ffffff", .20 + .05 * index))
 
     if style.paint:
         rng = random.Random(3)
         for _ in range(4):
-            put(c, at(around.land, rng.uniform(-.18, .18), rng.uniform(-.18, .18)),
+            c.outline(at(around.land, rng.uniform(-.18, .18), rng.uniform(-.18, .18)),
                 color(style.land, .42))
         for _ in range(3):
-            put(c, at(around.wood.buffer(rng.uniform(-.02, .05)), rng.uniform(-.2, .2),
+            c.outline(at(around.wood.buffer(rng.uniform(-.02, .05)), rng.uniform(-.2, .2),
                       rng.uniform(-.2, .2)), color(style.wood, .34))
     else:
-        put(c, at(around.land), style.land)
-        put(c, at(around.wood), style.wood)
+        c.outline(at(around.land), style.land)
+        c.outline(at(around.wood), style.wood)
     for road, kind in around.roads:
         big = kind in ("motorway", "trunk", "primary")
-        put(c, at(road), None, color(style.road, .9), .34 if big else .2)
+        c.outline(at(road), None, color(style.road, .9), .34 if big else .2)
     if not wet.is_empty:
-        put(c, at(wet), style.sea, None)
-        p.save()
-        p.setClipPath(at(wet), QtCore.Qt.ClipOperation.IntersectClip)
+        c.outline(at(wet), style.sea, None)
+        c.clip_outline(at(wet))
         if style.paint:
             blotches(c, x, y, w, h, style, 22)
         for reach in (.5, .3, .14):
-            put(c, at(wet.boundary), None, color("#ffffff", .22), reach * 2 * scale)
-        p.restore()
-        put(c, at(wet), None, color(style.shore, .7), .14)
-    put(c, at(around.land.boundary.difference(
+            c.outline(at(wet.boundary), None, color("#ffffff", .22), reach * 2 * scale)
+        c.unclip()
+        c.outline(at(wet), None, color(style.shore, .7), .14)
+    c.outline(at(around.land.boundary.difference(
         box(-REACH_KM + .31, -REACH_KM + .31, REACH_KM - .31, REACH_KM - .31).exterior.buffer(.03))),
         None, style.shore, .16 if style.paint else .22)
 
@@ -370,7 +336,7 @@ def area(c: Canvas, x: float, y: float, w: float, h: float, lat: float, lon: flo
               family=style.family)
     halo_text(c, x + w - (4.2 if style.paint else 1.4), sy, CREDIT, 1.45, style.ink, style.halo, RIGHT,
               family=style.family)
-    p.restore()
+    c.unclip()
     if not style.paint:
         c.rect(x, y, w, h, None, style.frame or color(style.shore, .55),
                .45 if style.frame else .2, style.radius)

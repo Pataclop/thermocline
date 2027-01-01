@@ -20,12 +20,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from . import __version__, analytics, config, dates, places, report, sheet, sync
+from . import __version__, analytics, config, dates, places, report, sheet, sheets, sync
 from .analytics import pretty_duration
 from .csv_import import CsvFormatError, annotate_known, import_rows, parse_csv_file
 from .device import MaresDevice, ProtocolError
 from .i18n import T, count_label, language
 from .importer import import_dives
+from .sheets.canvas import H, W
+from .sheets.vector import VectorCanvas, Widths
 from .simulator import SIMULATED_SERIAL, SimulatedDevice
 from .storage import Database, DiveSummary, ImportResult
 from .transport import TransportError
@@ -36,6 +38,7 @@ log = logging.getLogger(__name__)
 SETTINGS = (
     "language", "theme", "tank_volume", "pressure_start", "pressure_end",
     "gradient_factor", "ascent_limit", "ppo2_warn", "ppo2_max", "timeout",
+    "print_design", "print_speed", "print_map",
 )
 EDITABLE = (
     "site", "buddy", "notes", "rating", "tank_volume", "pressure_start",
@@ -132,8 +135,9 @@ class Session:
             "short_date": f"{row.started_at:%d/%m/%Y}",
             "time": f"{row.started_at:%H:%M}",
             "duration": row.duration,
-            "duration_text": pretty_duration(row.duration),
+            "duration_text": pretty_duration(row.duration) if row.duration else "-",
             "max_depth": row.max_depth,
+            "depth_text": row.depth_label,
             "temp_min": row.temp_min,
             "gas": " / ".join(mix.label for mix in row.gasmixes),
             "parts": row.parts,
@@ -206,6 +210,43 @@ class Session:
                 "ppo2_max": limits.ppo2_max, "safety_stop": limits.safety_stop_band,
             },
         }
+
+    # -- fiche en image -----------------------------------------------------
+
+    def designs(self) -> list[list[str]]:
+        """Designs en couleur: `[nom, titre]`."""
+        return [[name, title] for name, title in sheets.labels().items()]
+
+    def draw_sheet(
+        self, uid: str, design: str, speed: bool, map: bool, widths: Widths
+    ) -> dict[str, Any]:
+        """Traces de la fiche, que la page dessine; en mm.
+
+        `zone` donne la question a poser a OpenStreetMap quand les alentours du
+        site ne sont pas encore ranges ici; la fiche est alors rendue sans carte.
+        """
+        row = self._summary(uid)
+        dive = self.db.load_dive(uid)
+        if dive is None:
+            raise LookupError(T("Cette plongée n'est plus dans le carnet."))
+        stats = analytics.compute(
+            dive, row.tank_volume, row.pressure_start, row.pressure_end,
+            config.settings().gradient,
+        )
+        position = places.position(row.site)
+        place = places.find(row.site) if map else None
+        canvas = VectorCanvas(widths)
+        sheets.draw(canvas, design, row, dive, stats, speed, place)
+        missing = position if map and place is None else None
+        return {
+            "width": W, "height": H, "marks": canvas.marks, "placed": position is not None,
+            "zone": missing and {
+                "lat": missing[0], "lon": missing[1], "query": places.zone_query(*missing)},
+        }
+
+    def save_zone(self, lat: float, lon: float, content: str) -> None:
+        """Range la reponse d'OpenStreetMap a la question de `draw_sheet`."""
+        places.save_zone(lat, lon, content.encode())
 
     def save(self, uid: str, fields: dict[str, Any]) -> dict[str, Any]:
         """Enregistre les champs donnes; les autres restent comme ils sont."""
@@ -401,7 +442,7 @@ COMMANDS = frozenset({
     "info", "dives", "dive", "save", "hide", "hidden", "restore", "join", "separate",
     "suggestions", "position", "sites", "set_position", "overview", "settings",
     "set_settings", "import_csv", "demo", "clear_demo", "sync_start", "sync_step",
-    "sync_forget",
+    "sync_forget", "designs", "draw_sheet", "save_zone",
 })
 
 _session: Session | None = None

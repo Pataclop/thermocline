@@ -618,12 +618,13 @@ def compute_overview(summaries: list[DiveSummary]) -> Overview:
     overview.total_seconds = sum(s.duration for s in ordered)
     overview.max_depth = max(s.max_depth for s in ordered)
     overview.total_descent = round(sum(s.max_depth for s in ordered), 1)
-    overview.avg_max_depth = round(
-        sum(s.max_depth for s in ordered) / len(ordered), 1
-    )
+    # Une plongee notee de memoire compte, sans fausser les moyennes.
+    deep = [s.max_depth for s in ordered if s.max_depth > 0]
+    overview.avg_max_depth = round(sum(deep) / len(deep), 1) if deep else 0.0
     depths = [s.avg_depth for s in ordered if s.avg_depth]
     overview.avg_depth = round(sum(depths) / len(depths), 1) if depths else 0.0
-    overview.avg_duration = overview.total_seconds // overview.total_dives
+    timed = sum(1 for s in ordered if s.duration > 0)
+    overview.avg_duration = overview.total_seconds // max(timed, 1)
 
     overview.deepest = max(ordered, key=lambda s: s.max_depth)
     overview.longest = max(ordered, key=lambda s: s.duration)
@@ -660,8 +661,10 @@ def _fill_distributions(overview: Overview, ordered: list[DiveSummary]) -> None:
             sites[summary.site] += 1
         modes[summary.mode.label] += 1
         gases[summary.gas_label] += 1
-        depth_slots[int(summary.max_depth // 10)] += 1
-        duration_slots[int(summary.duration // 600)] += 1
+        if summary.max_depth > 0:
+            depth_slots[int(summary.max_depth // 10)] += 1
+        if summary.duration > 0:
+            duration_slots[int(summary.duration // 600)] += 1
 
     overview.per_month = _fill_months(months)
     overview.per_year = sorted(years.items())
@@ -673,11 +676,11 @@ def _fill_distributions(overview: Overview, ordered: list[DiveSummary]) -> None:
     overview.modes = modes.most_common()
     overview.gases = gases.most_common()
     overview.depth_buckets = [
-        (slot * 10.0, depth_slots.get(slot, 0)) for slot in range(max(depth_slots) + 1)
+        (slot * 10.0, depth_slots.get(slot, 0)) for slot in range(max(depth_slots, default=-1) + 1)
     ]
     overview.duration_buckets = [
         (slot * 10.0, duration_slots.get(slot, 0))
-        for slot in range(max(duration_slots) + 1)
+        for slot in range(max(duration_slots, default=-1) + 1)
     ]
 
 
@@ -685,8 +688,10 @@ def _fill_progressions(overview: Overview, ordered: list[DiveSummary]) -> None:
     cumulative_hours = 0.0
     for index, summary in enumerate(ordered, start=1):
         moment = summary.started_at
-        overview.depth_progression.append((moment, summary.max_depth))
-        overview.duration_progression.append((moment, summary.duration / 60.0))
+        if summary.max_depth > 0:
+            overview.depth_progression.append((moment, summary.max_depth))
+        if summary.duration > 0:
+            overview.duration_progression.append((moment, summary.duration / 60.0))
         if summary.avg_depth:
             overview.avg_depth_progression.append((moment, summary.avg_depth))
         if summary.temp_min is not None:
@@ -694,7 +699,8 @@ def _fill_progressions(overview: Overview, ordered: list[DiveSummary]) -> None:
         cumulative_hours += summary.duration / 3600.0
         overview.cumulative.append((moment, round(cumulative_hours, 2)))
         overview.cumulative_dives.append((moment, float(index)))
-        overview.duration_vs_depth.append((summary.duration / 60.0, summary.max_depth))
+        if summary.duration > 0 and summary.max_depth > 0:
+            overview.duration_vs_depth.append((summary.duration / 60.0, summary.max_depth))
 
         if summary.tank_volume and summary.pressure_start > summary.pressure_end > 0:
             minutes = max(summary.duration, 1) / 60.0

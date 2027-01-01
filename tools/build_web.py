@@ -35,16 +35,22 @@ PRIVATE = {"API.md"}
 
 def core_modules() -> list[Path]:
     """Le carnet sans interface: ni PyQt, ni pyserial, ni numpy."""
-    return sorted(path for path in CORE.glob("*.py") if path.name not in DESKTOP)
+    return sorted([
+        *(path for path in CORE.glob("*.py") if path.name not in DESKTOP),
+        *(CORE / "sheets").glob("*.py"),
+        CORE / "resources" / "land.json.gz",
+    ])
 
 
 def write_core(target: Path) -> None:
     """Dates figees: le meme code donne le meme fichier, donc la meme empreinte."""
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
         for path in core_modules():
-            entry = zipfile.ZipInfo(f"thermocline/{path.name}", (2020, 1, 1, 0, 0, 0))
+            entry = zipfile.ZipInfo(f"thermocline/{path.relative_to(CORE).as_posix()}", (2020, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
-            bundle.writestr(entry, path.read_bytes().replace(b"\r\n", b"\n"))
+            content = path.read_bytes()
+            bundle.writestr(
+                entry, content.replace(b"\r\n", b"\n") if path.suffix == ".py" else content)
 
 
 def build(target: Path = TARGET) -> str:

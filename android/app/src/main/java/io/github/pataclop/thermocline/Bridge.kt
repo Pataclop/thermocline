@@ -1,6 +1,8 @@
 package io.github.pataclop.thermocline
 
 import android.annotation.SuppressLint
+import android.util.Base64
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.webkit.WebViewCompat
@@ -19,6 +21,7 @@ import java.security.SecureRandom
  */
 class Bridge(private val view: WebView, private val activity: MainActivity, private val logbook: Logbook) {
     private val secrets = Secrets(activity)
+    private val images = Images(activity)
     private val token = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
 
     @SuppressLint("RequiresFeature") // verifie par MainActivity avant de creer la page
@@ -36,6 +39,9 @@ class Bridge(private val view: WebView, private val activity: MainActivity, priv
             readComputer: (id, full) => native.readComputer(token, JSON.stringify(id), !!full),
             getSecret: (name) => native.getSecret(token, text(name)),
             setSecret: (name, value) => native.setSecret(token, text(name), text(value)),
+            fullscreen: (mode) => native.fullscreen(token, text(mode)),
+            deliverImage: (id, name, base64, share) =>
+              native.deliverImage(token, JSON.stringify(id), text(name), text(base64), !!share),
           });
         })();
     """.trimIndent()
@@ -69,6 +75,26 @@ class Bridge(private val view: WebView, private val activity: MainActivity, priv
     fun setSecret(given: String?, name: String, value: String) {
         check(given)
         secrets.set(name, value)
+    }
+
+    @JavascriptInterface
+    fun fullscreen(given: String?, mode: String) {
+        check(given)
+        activity.runOnUiThread { activity.fullscreen(mode) }
+    }
+
+    /** Partage une image PNG, ou la range dans la galerie. */
+    @JavascriptInterface
+    fun deliverImage(given: String?, id: String, name: String, base64: String, share: Boolean) {
+        check(given)
+        try {
+            val message = images.deliver(name, Base64.decode(base64, Base64.DEFAULT), share)
+            val done = { text: String -> reply(id, JSONObject().put("ok", text).toString()) }
+            if (message == null) done("") else logbook.text(message, done)
+        } catch (exc: Exception) {
+            Log.w("Thermocline", "Image", exc)
+            logbook.text(R.string.image_failed) { reply(id, Logbook.error(it)) }
+        }
     }
 
     /** `id` est rendu avec son type d'origine, nombre ou texte. */

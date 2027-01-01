@@ -484,6 +484,10 @@ tools/
 travail en dérive : le projet est donc distribué sous la
 [même licence](LICENSE).
 
+L'application Android contient aussi [JTS](https://github.com/locationtech/jts)
+(EPL 2.0 ou EDL 1.0), pour les cartes. Les licences des polices sont dans
+[web/fonts/LICENCES.txt](web/fonts/LICENCES.txt).
+
 Cartes imprimées : terres émergées de [Natural Earth](https://www.naturalearthdata.com/)
 (domaine public), alentours © les contributeurs
 d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).

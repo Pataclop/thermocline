@@ -163,6 +163,8 @@ dependencies {
     implementation("androidx.core:core:1.18.0")
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
+    // Geometrie des cartes: Shapely, que le PC utilise, n'existe pas pour Android.
+    implementation("org.locationtech.jts:jts-core:1.20.0")
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")

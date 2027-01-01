@@ -16,7 +16,7 @@ async function openSite(spot) {
     el("p", { class: "note" }, `${countDives(spot.dives)} · ${spot.text}`),
     el("div", { class: "menu" }, dives.map((dive) => el("button", {
       type: "button", class: "button", onclick: () => close(dive.uid),
-    }, `#${dive.number} · ${dive.short_date} · ${dive.max_depth.toFixed(1)} m`))),
+    }, `#${dive.number} · ${dive.short_date} · ${dive.depth_text}`))),
     el("div", { class: "actions" }, el("button", { type: "button", class: "button", onclick: () => close() }, t("close"))),
   ], { label: spot.site });
   if (uid) await go(`/dive/${encodeURIComponent(uid)}`);

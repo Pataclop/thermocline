@@ -150,6 +150,9 @@ jobs:
   publish:
     name: Publier la release
     needs: [build, android]
+    # Une machine indisponible chez GitHub ne retient pas les autres versions:
+    # relancer le workflow ajoutera la sienne a la meme release.
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

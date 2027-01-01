@@ -2,6 +2,32 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.3.0
+
+### Français
+
+- **Fiche en image** sur le téléphone, la tablette et la page web : les six designs de
+  l'impression, avec le globe, la carte du site et la vitesse de remontée au choix. À
+  partager, ou à enregistrer dans la galerie.
+- **Courbe en plein écran** : elle occupe tout l'écran quand on tourne le téléphone, et
+  se zoome avec deux doigts.
+- **Vitesse de remontée** sur la même courbe que la profondeur, en option.
+- Une profondeur ou une durée inconnue s'affiche « - » et ne fausse plus les moyennes :
+  on peut ajouter au carnet des plongées faites sans ordinateur.
+- **Corrigé** : en anglais, la température de la fiche Lagon n'avait pas sa couleur.
+
+### English
+
+- **Dive sheet as an image** on phones, tablets and the web page: the six print designs,
+  with the globe, the site map and the ascent rate if wanted. Share it, or save it to
+  the gallery.
+- **Full screen chart**: it fills the screen when the phone is turned, and zooms with
+  two fingers.
+- **Ascent rate** on the same chart as the depth, as an option.
+- An unknown depth or duration shows as "-" and no longer skews the averages, so dives
+  made without a computer can be added to the logbook.
+- **Fixed**: in English, the temperature on the Lagoon sheet had lost its colour.
+
 ## 1.2.1
 
 ### Français

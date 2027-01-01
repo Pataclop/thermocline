@@ -8,25 +8,22 @@ from __future__ import annotations
 
 import math
 import random
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import NamedTuple
 
-from PyQt6 import QtCore, QtGui
-
-from ... import analytics, dates, sheet
-from ...analytics import DiveStats
-from ...i18n import T
-from ...models import Dive
-from ...storage import DiveSummary
+from .. import analytics, dates, sheet
+from ..analytics import DiveStats
+from ..i18n import T
+from ..models import Dive
+from ..storage import DiveSummary
 
 W, H = sheet.FICHE_SIZES["A5R"]
 """Page de reference des designs (mm)."""
 
 Point = tuple[float, float]
-LEFT, CENTER, RIGHT = (
-    QtCore.Qt.AlignmentFlag.AlignLeft,
-    QtCore.Qt.AlignmentFlag.AlignHCenter,
-    QtCore.Qt.AlignmentFlag.AlignRight,
-)
+LEFT, CENTER, RIGHT = "left", "center", "right"
 
 # Plusieurs familles par role: la premiere installee est prise, selon le systeme.
 SANS = ("Segoe UI", "Helvetica Neue", "Noto Sans", "DejaVu Sans")
@@ -38,143 +35,130 @@ HAND = ("Segoe Script", "Bradley Hand", "Noteworthy", "Comic Neue", "Georgia")
 PRINT = ("Segoe Print", "Noteworthy", "Comic Neue", "Georgia")
 
 
-def color(value: str, alpha: float = 1.0) -> QtGui.QColor:
-    found = QtGui.QColor(value)
-    found.setAlphaF(alpha)
-    return found
+class Color(NamedTuple):
+    """Rouge, vert, bleu et opacite, de 0 a 1."""
+
+    red: float
+    green: float
+    blue: float
+    alpha: float = 1.0
+
+    def name(self) -> str:
+        return "#" + "".join(f"{round(part * 255):02x}" for part in self[:3])
 
 
-def mix(stops: Sequence[str], ratio: float) -> QtGui.QColor:
+def tone(value: str | Color) -> Color:
+    """`#rrggbb`, ou une couleur deja faite."""
+    if isinstance(value, Color):
+        return value
+    return Color(*(int(value[at:at + 2], 16) / 255 for at in (1, 3, 5)))
+
+
+def color(value: str, alpha: float = 1.0) -> Color:
+    return tone(value)._replace(alpha=alpha)
+
+
+def mix(stops: Sequence[str], ratio: float) -> Color:
     """Couleur intermediaire le long d'une palette, `ratio` de 0 a 1."""
     at = min(max(ratio, 0.0), 1.0) * (len(stops) - 1)
     index = min(int(at), len(stops) - 2)
-    a, b = QtGui.QColor(stops[index]), QtGui.QColor(stops[index + 1])
-    t = at - index
-    return QtGui.QColor.fromRgbF(
-        *(x + (y - x) * t for x, y in zip(a.getRgbF()[:3], b.getRgbF()[:3]))
-    )
+    a, b = tone(stops[index]), tone(stops[index + 1])
+    return Color(*(x + (y - x) * (at - index) for x, y in zip(a[:3], b[:3])))
 
 
-class Canvas:
-    """Peintre ou tout se donne en millimetres."""
+@dataclass(frozen=True)
+class Gradient:
+    """Degrade vertical; les couleurs sont reparties a intervalles egaux."""
 
-    def __init__(self, painter: QtGui.QPainter, unit: float) -> None:
-        self.p, self.u = painter, unit
-        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    top: float
+    bottom: float
+    stops: tuple[Color, ...]
 
-    def _pen(self, stroke, width: float, dash: Sequence[float] | None = None) -> None:
-        if stroke is None:
-            self.p.setPen(QtCore.Qt.PenStyle.NoPen)
-            return
-        pen = QtGui.QPen(QtGui.QColor(stroke), width * self.u)
-        pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
-        pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
-        if dash:
-            pen.setCapStyle(QtCore.Qt.PenCapStyle.FlatCap)
-            pen.setDashPattern([d / width for d in dash])
-        self.p.setPen(pen)
 
-    def _brush(self, fill) -> None:
-        if fill is None:
-            self.p.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-        elif isinstance(fill, QtGui.QGradient):
-            self.p.setBrush(QtGui.QBrush(fill))
-        else:
-            self.p.setBrush(QtGui.QColor(fill))
+Paint = str | Color | Gradient | None
+Outline = Sequence[tuple[Sequence[Point], bool]]
+"""Contours `(points, ferme)` d'une meme forme; un contour dans un autre y fait un trou."""
 
-    def vertical(self, y0: float, y1: float, stops: Sequence) -> QtGui.QLinearGradient:
-        """Degrade vertical; les couleurs sont reparties a intervalles egaux."""
-        gradient = QtGui.QLinearGradient(0, y0 * self.u, 0, y1 * self.u)
-        for index, stop in enumerate(stops):
-            gradient.setColorAt(index / (len(stops) - 1), QtGui.QColor(stop))
-        return gradient
 
-    def rect(self, x, y, w, h, fill=None, stroke=None, width=0.2, radius=0.0, dash=None):
-        self._pen(stroke, width, dash)
-        self._brush(fill)
-        u = self.u
-        self.p.drawRoundedRect(
-            QtCore.QRectF(x * u, y * u, w * u, h * u), radius * u, radius * u
-        )
+class Canvas(ABC):
+    """Surface ou tout se donne en millimetres.
 
-    def circle(self, x, y, r, fill=None, stroke=None, width=0.2, dash=None):
-        self._pen(stroke, width, dash)
-        self._brush(fill)
-        u = self.u
-        self.p.drawEllipse(QtCore.QPointF(x * u, y * u), r * u, r * u)
+    Le PC dessine avec Qt (`ui/qtcanvas.py`); le telephone note les traces
+    (`vector.py`), que la page rejoue. Les designs ne voient pas la difference.
+    """
 
-    def line(self, x1, y1, x2, y2, stroke, width=0.2, dash=None):
-        self._pen(stroke, width, dash)
-        u = self.u
-        self.p.drawLine(QtCore.QPointF(x1 * u, y1 * u), QtCore.QPointF(x2 * u, y2 * u))
+    @abstractmethod
+    def rect(self, x: float, y: float, w: float, h: float, fill: Paint = None,
+             stroke: Paint = None, width: float = 0.2, radius: float = 0.0,
+             dash: Sequence[float] | None = None) -> None: ...
 
-    def curve(self, points: Sequence[Point], stroke, width=0.5, dash=None):
-        self._pen(stroke, width, dash)
-        self._brush(None)
-        self.p.drawPolyline(self._polygon(points))
+    @abstractmethod
+    def circle(self, x: float, y: float, r: float, fill: Paint = None, stroke: Paint = None,
+               width: float = 0.2, dash: Sequence[float] | None = None) -> None: ...
 
-    def shape(self, points: Sequence[Point], fill, stroke=None, width=0.2):
-        self._pen(stroke, width)
-        self._brush(fill)
-        self.p.drawPolygon(self._polygon(points))
+    @abstractmethod
+    def line(self, x1: float, y1: float, x2: float, y2: float, stroke: Paint,
+             width: float = 0.2, dash: Sequence[float] | None = None) -> None: ...
 
-    def _polygon(self, points: Sequence[Point]) -> QtGui.QPolygonF:
-        return QtGui.QPolygonF([QtCore.QPointF(x * self.u, y * self.u) for x, y in points])
+    @abstractmethod
+    def curve(self, points: Sequence[Point], stroke: Paint, width: float = 0.5,
+              dash: Sequence[float] | None = None) -> None: ...
+
+    @abstractmethod
+    def shape(self, points: Sequence[Point], fill: Paint, stroke: Paint = None,
+              width: float = 0.2) -> None: ...
+
+    @abstractmethod
+    def outline(self, rings: Outline, fill: Paint = None, stroke: Paint = None,
+                width: float = 0.2) -> None: ...
+
+    # -- zones de dessin: chacune vaut jusqu'au `unclip` qui lui repond
+
+    @abstractmethod
+    def clip_outline(self, rings: Outline) -> None: ...
+
+    @abstractmethod
+    def clip_circle(self, x: float, y: float, r: float) -> None: ...
+
+    @abstractmethod
+    def clip_rect(self, x: float, y: float, w: float, h: float, radius: float = 0.0) -> None: ...
+
+    @abstractmethod
+    def unclip(self) -> None: ...
 
     def clip(self, points: Sequence[Point]) -> None:
-        """Limite le dessin a une forme, jusqu'au prochain `unclip`."""
-        self.p.save()
-        path = QtGui.QPainterPath()
-        path.addPolygon(self._polygon(points))
-        path.closeSubpath()
-        self.p.setClipPath(path)
+        self.clip_outline([(points, True)])
 
-    def unclip(self) -> None:
-        self.p.restore()
+    def vertical(self, y0: float, y1: float, stops: Sequence[str | Color]) -> Gradient:
+        return Gradient(y0, y1, tuple(tone(stop) for stop in stops))
 
     # -- texte
 
-    def font(self, size: float, family: Sequence[str] = SANS, weight: int = 400,
-             italic: bool = False, spacing: float = 0.0) -> QtGui.QFont:
-        font = QtGui.QFont()
-        font.setFamilies(list(family))
-        font.setPixelSize(max(round(size * self.u), 1))
-        font.setWeight(QtGui.QFont.Weight(weight))
-        font.setItalic(italic)
-        if spacing:
-            font.setLetterSpacing(
-                QtGui.QFont.SpacingType.PercentageSpacing, 100 * (1 + spacing / size)
-            )
-        return font
+    @abstractmethod
+    def width(self, text: str, size: float, **style) -> float: ...
 
-    def width(self, text: str, size: float, **style) -> float:
-        font = self.font(size, **style)
-        return QtGui.QFontMetricsF(font, self.p.device()).horizontalAdvance(text) / self.u
-
-    def text(self, x, y, w, text, size, ink="#000000", align=LEFT, shrink=True, **style):
+    @abstractmethod
+    def text(self, x: float, y: float, w: float, text: str, size: float, ink: Paint = "#000000",
+             align: str = LEFT, shrink: bool = True, **style) -> None:
         """Une ligne, `y` en haut; le corps diminue si le texte est trop long."""
-        if shrink:
-            # 65 % au plus: en dessous, on abrege plutot que de rendre illisible.
-            needed = self.width(text, size, **style)
-            if needed > w:
-                size *= max(w / needed * 0.99, 0.65)
-        font = self.font(size, **style)
-        metrics = QtGui.QFontMetricsF(font, self.p.device())
-        text = metrics.elidedText(text, QtCore.Qt.TextElideMode.ElideRight, w * self.u + 1)
-        self.p.setFont(font)
-        self.p.setPen(QtGui.QColor(ink))
-        flags = align | QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.TextFlag.TextSingleLine | QtCore.Qt.TextFlag.TextDontClip
-        u = self.u
-        self.p.drawText(QtCore.QRectF(x * u, y * u, w * u, size * 1.5 * u), int(flags), text)
+
+    @abstractmethod
+    def halo(self, x: float, y: float, text: str, size: float, ink: Paint, halo: Paint,
+             **style) -> None:
+        """Texte cerne de la couleur du fond; `y` est la ligne de base."""
+
+    def fitted(self, w: float, text: str, size: float, **style) -> float:
+        """Corps qui fait tenir le texte dans `w`."""
+        needed = self.width(text, size, **style)
+        # 65 % au plus: en dessous, on abrege plutot que de rendre illisible.
+        return size * max(w / needed * 0.99, 0.65) if needed > w else size
 
     def paragraph(self, x, y, w, text, size, ink="#000000", lines=4, leading=1.4, **style):
         """Texte coupe en lignes; rend la hauteur utilisee."""
-        metrics = QtGui.QFontMetricsF(self.font(size, **style), self.p.device())
         words, count = text.split(), 0
         while words and count < lines:
             take = 1
-            while (take < len(words) and metrics.horizontalAdvance(
-                    " ".join(words[:take + 1])) <= w * self.u):
+            while take < len(words) and self.width(" ".join(words[:take + 1]), size, **style) <= w:
                 take += 1
             if count == lines - 1:
                 take = len(words)
@@ -345,8 +329,8 @@ def speed_curve(c: Canvas, plot: Plot, tint, ink, alert, size: float = 2.3,
     right, base = plot.x + plot.w, plot.y + plot.h
     shift = analytics.LIMITS.rate_window / 2
     points = [(max(plot.px(t - shift), plot.x), plot.ry(rate)) for t, rate in plot.d.rates]
-    wash = QtGui.QColor(tint)
-    wash.setAlphaF(wash.alphaF() * 0.28)
+    wash = tone(tint)
+    wash = wash._replace(alpha=wash.alpha * 0.28)
     c.shape([(points[0][0], base), *points, (points[-1][0], base)], wash)
     c.curve(points, tint, 0.35)
     c.line(plot.x, plot.ry(plot.limit), right, plot.ry(plot.limit), alert, 0.25, (1.2, 0.9))

@@ -2,9 +2,11 @@
 
 import { Cursor, columns, lineChart, rows, table } from "../charts.js";
 import { t } from "../i18n.js";
+import { platform } from "../platform/index.js";
 import { back, go } from "../router.js";
 import { call, loadDive, refresh, state } from "../store.js";
-import { button, busy, card, confirm, dialog, el, icon, iconButton, minutes, toast } from "../ui.js";
+import { button, busy, card, confirm, dialog, el, fail, icon, iconButton, minutes, toast } from "../ui.js";
+import { openSheet } from "./sheet.js";
 
 const fixed = (digits, unit) => (value) => `${value.toFixed(digits)} ${unit}`;
 const highest = (points) => Math.max(...points.map(([, value]) => value));
@@ -18,22 +20,84 @@ export const stars = (rating) => el("span", {
   return star;
 }));
 
-function profileCard(dive, cursor, range) {
+const SPEED = "thermocline:vitesse";
+/** Vitesse de remontee sur le profil: un choix garde d'une plongee a l'autre. */
+const speedShown = () => localStorage.getItem(SPEED) === "1";
+
+function speedSwitch(onchange) {
+  return el("label", { class: "check" },
+    el("input", {
+      type: "checkbox", checked: speedShown(),
+      onchange: (event) => {
+        localStorage.setItem(SPEED, event.target.checked ? "1" : "0");
+        onchange();
+      },
+    }),
+    el("span", {}, t("ascent_speed")));
+}
+
+function profileChart(dive, cursor, range, options) {
   const { time, depth, temperature } = dive.profile;
+  const roof = dive.series.ceiling;
+  const hasRoof = roof.some(([, value]) => value > 0);
+  const { ascent } = dive.series;
+  const speed = {
+    points: ascent, color: "--ascent", limit: dive.limits.ascent, unit: "m/min",
+    format: (value) => `${Math.max(value, 0).toFixed(1)} m/min`,
+  };
+  return lineChart(time.map((moment, index) => [moment, depth[index]]), {
+    name: t("depth"), color: "--depth", format: fixed(1, "m"), cursor, range,
+    summary: t("maximum", { value: fixed(1, "m")(Math.max(...depth)) }),
+    invert: true, fill: true, zero: true, band: dive.limits.safety_stop,
+    over: hasRoof ? { points: roof, color: "--warn" } : undefined,
+    second: () => (speedShown() && ascent.length > 1 ? speed : null),
+    details: (moment) => {
+      const found = temperature[time.indexOf(moment)];
+      return [typeof found === "number" && fixed(1, "°C")(found)];
+    },
+    ...options,
+  });
+}
+
+/** La courbe seule, sur tout l'ecran. `turned`: le telephone vient d'etre couche. */
+async function fullChart(dive, cursor, range, landscape, { turned = false } = {}) {
+  const less = iconButton("minus", t("zoom_out"), () => chart.zoom(1 / 1.7), { disabled: true });
+  const chart = profileChart(dive, cursor, range, {
+    zoom: true,
+    onzoom: (factor) => { less.disabled = factor <= 1.001; },
+  });
+  platform.fullscreen(turned ? "immersive" : "landscape");
+  let leave = () => {};
+  const closed = dialog((close) => {
+    leave = () => { if (turned && !landscape.matches) close(); };
+    landscape.addEventListener("change", leave);
+    chart.querySelector("figcaption").append(
+      speedSwitch(() => chart.redraw()), less,
+      iconButton("add", t("zoom_in"), () => chart.zoom(1.7)),
+      iconButton("close", t("close"), () => close()));
+    return chart;
+  }, { label: t("profile"), full: true });
+  await closed;
+  landscape.removeEventListener("change", leave);
+  platform.fullscreen("");
+}
+
+function profileCard(dive, cursor, range, landscape) {
+  const { time, temperature } = dive.profile;
   if (!time.length) return null;
   const pair = (values) => time.map((moment, index) => [moment, values[index]]);
-  const depths = pair(depth);
   const warmth = pair(temperature).filter(([, value]) => value !== null);
   const roof = dive.series.ceiling;
   const hasRoof = roof.some(([, value]) => value > 0);
+  const main = profileChart(dive, cursor, range, {
+    height: 250, details: undefined,
+    hint: hasRoof && t("ceiling", { value: fixed(1, "m")(highest(roof)) }),
+  });
   return card(t("profile"),
-    lineChart(depths, {
-      name: t("depth"), color: "--depth", format: fixed(1, "m"), cursor, range,
-      summary: t("maximum", { value: fixed(1, "m")(highest(depths)) }),
-      height: 250, invert: true, fill: true, zero: true, band: dive.limits.safety_stop,
-      over: hasRoof ? { points: roof, color: "--warn" } : undefined,
-      hint: hasRoof && t("ceiling", { value: fixed(1, "m")(highest(roof)) }),
-    }),
+    main,
+    el("div", { class: "chart-tools" },
+      dive.series.ascent.length > 1 && speedSwitch(() => main.redraw()),
+      button(t("fullscreen"), () => fullChart(dive, cursor, range, landscape), { symbol: "expand" })),
     warmth.length > 1 && lineChart(warmth, {
       name: t("temperature"), color: "--temp", format: fixed(1, "°C"), cursor, range, height: 105,
       summary: t("minimum", { value: fixed(1, "°C")(Math.min(...warmth.map(([, value]) => value))) }),
@@ -120,7 +184,7 @@ async function join(dive) {
     el("h2", {}, t("join")),
     el("p", {}, t("join_text")),
     el("div", { class: "menu" }, found.map((item) => button(
-      `#${item.number} · ${item.title} · ${item.time} · ${item.max_depth.toFixed(1)} m`,
+      `#${item.number} · ${item.title} · ${item.time} · ${item.depth_text}`,
       () => close(item.uid)))),
     el("div", { class: "actions" }, button(t("cancel"), () => close())),
   ], { label: t("join") });
@@ -149,13 +213,15 @@ async function actions(dive) {
   const chosen = await dialog((close) => [
     el("h2", {}, dive.title),
     el("div", { class: "menu" },
+      button(t("sheet"), () => close("sheet"), { symbol: "share" }),
       button(t("edit"), () => close("edit"), { symbol: "edit" }),
       button(t("join"), () => close("join"), { symbol: "join" }),
       dive.parts > 1 && button(t("separate"), () => close("separate"), { symbol: "split" }),
       button(t("hide"), () => close("hide"), { symbol: "hide", kind: "danger" })),
     el("div", { class: "actions" }, button(t("cancel"), () => close())),
   ], { label: t("more") });
-  if (chosen === "edit") await go(`/edit/${encodeURIComponent(dive.uid)}`);
+  if (chosen === "sheet") openSheet(dive).catch(fail);
+  else if (chosen === "edit") await go(`/edit/${encodeURIComponent(dive.uid)}`);
   else if (chosen) await { join, separate, hide }[chosen](dive);
 }
 
@@ -164,13 +230,25 @@ export async function diveView(uid) {
   const cursor = new Cursor();
   const { time } = dive.profile;
   const range = [0, Math.max(time.at(-1) ?? 0, 60)];
-  return {
-    node: el("div", { class: "page" },
+  // Un telephone couche montre la courbe seule; une tablette a la place de tout montrer.
+  const landscape = matchMedia("(orientation: landscape) and (max-height: 520px)");
+  let seen = false;
+  const turn = () => {
+    // Pas encore affichee, la vue attend; remplacee, elle cesse d'ecouter.
+    if (!node.isConnected) return seen && landscape.removeEventListener("change", turn);
+    seen = true;
+    if (landscape.matches && time.length && !document.querySelector("dialog[open]")) {
+      fullChart(dive, cursor, range, landscape, { turned: true }).catch(fail);
+    }
+  };
+  landscape.addEventListener("change", turn);
+  const node = el("div", { class: "page" },
       el("header", { class: "bar" },
         iconButton("back", t("back"), () => back(), { class: "icon-button only-narrow" }),
         el("div", { class: "titles" },
           el("h1", {}, `#${dive.number} · ${dive.title}`),
           el("small", {}, [dive.date, dive.subtitle].join(" · "))),
+        iconButton("share", t("sheet"), busy(() => openSheet(dive))),
         iconButton("edit", t("edit"), () => go(`/edit/${encodeURIComponent(uid)}`)),
         iconButton("more", t("more"), busy(() => actions(dive)))),
       el("div", { class: "content" },
@@ -178,14 +256,13 @@ export async function diveView(uid) {
           dive.training && el("em", {}, t("training_tag")),
           dive.demo && el("em", {}, t("demo_tag")),
           dive.parts > 1 && el("em", {}, t("parts_tag", { n: dive.parts }))),
-        profileCard(dive, cursor, range),
+        profileCard(dive, cursor, range, landscape),
         el("div", { class: "tiles-row" }, dive.cards.map((item) => el("div", { class: `tile ${item.tone}` },
           el("span", {}, item.label), el("strong", {}, item.value), el("small", {}, item.hint)))),
         logbookCard(dive),
         curvesCard(dive, cursor, range),
         el("div", { class: "pair" }, saturationCard(dive)),
         card(t("details"), dive.tables.map((part) => el("details", {},
-          el("summary", {}, part.title), table(part.rows)))))),
-    refresh: () => true,
-  };
+          el("summary", {}, part.title), table(part.rows))))));
+  return { node, refresh: () => true };
 }

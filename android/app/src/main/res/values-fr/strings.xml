@@ -9,4 +9,6 @@
     <string name="logbook_failed">Le carnet n\'a pas pu être ouvert : %1$s</string>
     <string name="webview_outdated">Thermocline a besoin d\'une version plus récente de « Android System WebView ». Mettez-la à jour depuis le Play Store, puis rouvrez l\'application.</string>
     <string name="no_app_for_link">Aucune application ne peut ouvrir ce lien.</string>
+    <string name="image_saved">Fiche enregistrée dans la galerie.</string>
+    <string name="image_failed">L\'image n\'a pas pu sortir du carnet.</string>
 </resources>

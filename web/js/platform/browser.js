@@ -13,7 +13,7 @@ const LOCK = "thermocline-carnet";
 
 const READ_ONLY = new Set([
   "info", "dives", "dive", "hidden", "suggestions", "position", "sites",
-  "overview", "settings", "sync_start",
+  "overview", "settings", "sync_start", "designs", "draw_sheet",
 ]);
 
 let python = null;
@@ -179,6 +179,46 @@ async function readComputer(full, progress, method) {
   }
 }
 
+// -- image et plein ecran ------------------------------------------------------------
+
+/** `landscape` couche aussi l'ecran, la ou le navigateur le permet. */
+function fullscreen(mode) {
+  const quiet = () => {}; // l'iPhone refuse: la boite occupe deja toute la page
+  if (!mode) {
+    if (document.fullscreenElement) document.exitFullscreen().catch(quiet);
+  } else if (mode === "landscape") {
+    document.documentElement.requestFullscreen?.()
+      .then(() => screen.orientation?.lock?.("landscape")).catch(quiet);
+  }
+}
+
+const toFile = (name, canvas) => new Promise((resolve, reject) => canvas.toBlob(
+  (blob) => (blob ? resolve(new File([blob], name, { type: "image/png" })) : reject(new Error(name))), "image/png"));
+
+async function saveImage(name, canvas) {
+  const address = URL.createObjectURL(await toFile(name, canvas));
+  const link = document.createElement("a");
+  link.href = address;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(address), 60_000);
+}
+
+async function shareImage(name, canvas) {
+  const files = [await toFile(name, canvas)];
+  if (!navigator.canShare?.({ files })) return saveImage(name, canvas);
+  try {
+    await navigator.share({ files });
+  } catch (error) {
+    if (error.name !== "AbortError") throw error;
+  }
+}
+
+/** Shapely ne sert qu'aux cartes: il n'est charge qu'a la premiere fiche. */
+function prepareMaps() {
+  return python.loadPackage("shapely").catch((error) => console.warn("Shapely", error));
+}
+
 export default {
   name: "browser",
   start,
@@ -188,6 +228,10 @@ export default {
   cableMethods,
   readComputer,
   cancelRead: () => current?.cancel(),
+  fullscreen,
+  shareImage,
+  saveImage,
+  prepareMaps,
   isVolatile: () => volatile,
   getSecret: async (name) => localStorage.getItem(PREFIX + name) || "",
   setSecret: async (name, value) => {

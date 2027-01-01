@@ -190,7 +190,7 @@ class DiveTableModel(QtCore.QAbstractTableModel):
             case "duration":
                 return row.duration_label
             case "max_depth":
-                return f"{row.max_depth:.1f}"  # i18n: skip
+                return f"{row.max_depth:.1f}" if row.max_depth else "-"  # i18n: skip
             case "temp":
                 return f"{row.temp_min:.0f}°" if row.temp_min is not None else "-"  # i18n: skip
             case "gas":

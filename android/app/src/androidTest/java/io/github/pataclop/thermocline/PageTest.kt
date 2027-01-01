@@ -139,6 +139,63 @@ class PageTest {
         assertEquals(3, call("dives").getJSONArray("ok").length())
     }
 
+    /** La fiche est dessinee par la page, avec une carte calculee par JTS. */
+    @Test
+    fun aDiveBecomesAnImageWithItsMap() {
+        call("demo")
+        val uid = call("dives").getJSONArray("ok").getJSONObject(0).getString("uid")
+        call("save", JSONObject().put("uid", uid).put("fields", JSONObject().put("site", "Calanque")))
+        call("set_position", JSONObject().put("site", "Calanque").put("lat", 43.01).put("lon", 5.0))
+        // Une cote, un lac perce d'une ile et un nom: de quoi passer par tous les calculs.
+        fun ring(r: Double) = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, 0 to 0)
+            .joinToString(",", "[", "]") { (x, y) ->
+                """{"lat":${43.03 + r * (y - .5)},"lon":${5.0 + r * (x - .5)}}"""
+            }
+        val zone = """{"elements":[
+            {"type":"way","tags":{"natural":"coastline"},"geometry":[{"lat":43.0,"lon":4.0},{"lat":43.0,"lon":6.0}]},
+            {"type":"relation","tags":{"natural":"water"},"members":[
+              {"role":"outer","geometry":${ring(.02)}},{"role":"inner","geometry":${ring(.005)}}]},
+            {"type":"way","tags":{"natural":"wood"},"geometry":${ring(.05)}},
+            {"type":"way","tags":{"highway":"primary"},"geometry":[{"lat":43.02,"lon":4.9},{"lat":43.05,"lon":5.1}]},
+            {"type":"node","tags":{"place":"town","name":"Le Port"},"lat":43.04,"lon":5.03}]}"""
+        call("save_zone", JSONObject().put("lat", 43.01).put("lon", 5.0).put("content", zone))
+        js("""
+            window.fiche = null;
+            (async () => {
+              const { call } = await import(location.origin + '/js/store.js');
+              const { paint, widths } = await import(location.origin + '/js/sheet.js');
+              const all = [];
+              for (const [design] of await call('designs')) {
+                const sheet = await call('draw_sheet',
+                  { uid: '$uid', design, speed: true, map: true, widths: await widths() });
+                const image = paint(sheet, 4);
+                const text = JSON.stringify(sheet.marks);
+                all.push(text.includes('OpenStreetMap') && text.includes('Le Port')
+                  && image.width === 528 && image.toDataURL().length > 20000);
+              }
+              window.fiche = all.join();
+            })().catch((error) => { window.fiche = String(error); }); 0
+        """)
+        until("window.fiche")
+        assertEquals(List(6) { "true" }.joinToString(","), js("window.fiche"))
+    }
+
+    /** Couche, le telephone montre la courbe seule; redresse, il revient a la plongee. */
+    @Test
+    fun turningThePhoneShowsTheCurve() {
+        call("demo")
+        val uid = call("dives").getJSONArray("ok").getJSONObject(0).getString("uid")
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        until("innerHeight > innerWidth")
+        js("history.replaceState({depth:0}, '', '#/dive/$uid'); location.reload(); 0")
+        until("document.querySelector('.chart-tools')")
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        until("document.querySelector('dialog[open] .chart.zoom canvas')?.width > innerHeight")
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        until("!document.querySelector('dialog[open]')")
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+
     @Test
     fun rotationKeepsThePage() {
         js("window.repere = 42; 0")

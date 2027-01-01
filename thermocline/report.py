@@ -31,34 +31,40 @@ def cards(summary: DiveSummary, dive: Dive, stats: DiveStats) -> list[Card]:
     def card(*values: str) -> None:
         found.append(Card(*values))
 
+    # Sans profil, ce qui s'en deduit est inconnu, et non pas nul.
+    followed = bool(dive.samples)
     card("max_depth", T("Prof. max"),
-        f"{stats.max_depth:.1f} m",
-        T("atteinte à {pretty_duration}").format(pretty_duration=pretty_duration(stats.time_to_max_depth)),
+        f"{stats.max_depth:.1f} m" if stats.max_depth else "-",
+        T("atteinte à {pretty_duration}").format(pretty_duration=pretty_duration(stats.time_to_max_depth))
+        if followed else "",
     )
     card("duration", T("Durée"),
         pretty_duration(stats.duration) if stats.duration else "-",
         T("fond {pretty_duration}").format(pretty_duration=pretty_duration(stats.bottom_time)) if stats.bottom_time else "",
     )
-    card("avg_depth", T("Prof. moy"), f"{stats.avg_depth:.1f} m", T("médiane {median_depth:.1f} m").format(median_depth=stats.median_depth)
+    average = stats.avg_depth or dive.avg_depth
+    card("avg_depth", T("Prof. moy"), f"{average:.1f} m" if average else "-",
+        T("médiane {median_depth:.1f} m").format(median_depth=stats.median_depth) if followed else "",
     )
     card("temp", T("Temp. min"),
         f"{stats.temp_min:.1f} °C" if stats.temp_min is not None else "-",
         T("max {temp_max:.1f} °C").format(temp_max=stats.temp_max) if stats.temp_max is not None else "",
     )
     card("ascent", T("Remontée max"),
-        T("{ascent_rate_max:.1f} m/min").format(ascent_rate_max=stats.ascent_rate_max),
-        T("{duration} au-delà de {limit:.0f} m/min").format(
+        T("{ascent_rate_max:.1f} m/min").format(ascent_rate_max=stats.ascent_rate_max)
+        if followed else "-",
+        "" if not followed else T("{duration} au-delà de {limit:.0f} m/min").format(
             duration=pretty_duration(stats.fast_ascent_seconds),
             limit=limits.ascent_limit,
         )
         if stats.fast_ascent_seconds
         else T("dans la limite"),
-        "warn" if stats.ascent_rate_max > limits.ascent_limit else "good",
+        "" if not followed else "warn" if stats.ascent_rate_max > limits.ascent_limit else "good",
     )
     card("safety", T("Palier 3-6 m"),
         pretty_duration(stats.safety_stop_seconds)
         if stats.safety_stop_seconds
-        else T("aucun"),
+        else T("aucun") if followed else "-",
         "",
         "good" if stats.safety_stop_seconds >= 180 else "muted",
     )
@@ -267,7 +273,7 @@ def records_rows(
     out = [
         (
             T("Plus profonde"),
-            describe(overview.deepest, f"{overview.deepest.max_depth:.1f} m")
+            describe(overview.deepest, overview.deepest.depth_label)
             if overview.deepest
             else "-",
         ),

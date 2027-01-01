@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...i18n import T
+from ..i18n import T
 from .canvas import (
     CENTER,
     GEO,
@@ -46,7 +46,7 @@ def draw(c: Canvas, d: Data) -> None:
         x = 9 + i * (cell + 4)
         c.rect(x, 32.5, cell, 13, FOAM, radius=3.5)
         c.text(x, 33.5, cell, label, 2.7, "#4b7f8e", CENTER, family=GEO)
-        c.text(x, 37, cell, value, 5.5, CORAL if "Temp" in label else DEEP, CENTER,
+        c.text(x, 37, cell, value, 5.5, CORAL if "°C" in value else DEEP, CENTER,
                family=GEO, weight=700)
 
     plot = Plot(d, 17, 49.5, 96, 36.5)
