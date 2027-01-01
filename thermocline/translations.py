@@ -369,7 +369,7 @@ EN: dict[str, str] = {
     "supposé {volume:.0f} L, {start:.0f}→{end:.0f} bar": (
         "assumed {volume:.0f} L, {start:.0f}→{end:.0f} bar"
     ),
-    "à saisir dans le Carnet": "enter it in the Logbook tab",
+    "bloc à renseigner": "tank not entered",
     "{sac:.1f} L/min": "{sac:.1f} L/min",
     # -- graphiques ---------------------------------------------------------
     "Vue d'ensemble du profil : déplacez ou redimensionnez la fenêtre claire "
@@ -834,15 +834,16 @@ EN: dict[str, str] = {
     "Copier": "Copy",
     "<b>Thermocline {version}</b><br><br>\n"
     "Carnet de plongée local pour les ordinateurs Mares.<br>\n"
-    "Aucun compte, aucun service en ligne : tout reste sur cette machine.<br><br>\n"
+    "Tout reste sur cette machine, sauf si vous activez la synchronisation avec\n"
+    "votre propre dépôt GitHub privé.<br><br>\n"
     "Le décodage des données dérive de <b>libdivecomputer</b> (LGPL 2.1) ;\n"
     "ce projet est distribué sous la même licence.<br><br>\n"
     "Les calculs de saturation sont <b>indicatifs</b> et ne doivent jamais "
     "servir\nà planifier une plongée.": (
         "<b>Thermocline {version}</b><br><br>\n"
         "A local dive logbook for Mares dive computers.<br>\n"
-        "No account, no online service: everything stays on this machine."
-        "<br><br>\n"
+        "Everything stays on this machine, unless you turn on synchronisation\n"
+        "with your own private GitHub repository.<br><br>\n"
         "Data decoding derives from <b>libdivecomputer</b> (LGPL 2.1);\n"
         "this project is distributed under the same licence.<br><br>\n"
         "Saturation figures are <b>informational</b> and must never be used\n"
@@ -1202,6 +1203,34 @@ EN: dict[str, str] = {
     "Placer le site…": "Place the site…",
     "Montrer sur une carte où était « {site} »": "Show on a map where “{site}” was",
     "Nom du site": "Site name",
+    "Liaison avec l'ordinateur interrompue : {error}": "Connection to the computer lost: {error}",
+    "Délai dépassé : {got}/{size} octets reçus.": "Timed out: {got}/{size} bytes received.",
+    "Cette plongée n'est plus dans le carnet.": "This dive is no longer in the logbook.",
+    "Gaz et décompression": "Gas and decompression",
+    "Ces plongées ne peuvent pas être réunies : plus d'une heure les sépare.": "These dives cannot be joined: they are more than an hour apart.",
+    "Donnez d'abord un nom au site.": "Give the site a name first.",
+    "Cette position est hors de la carte.": "This position is off the map.",
+    "{count} plongée inventée retirée": "{count} invented dive removed",
+    "{count} plongées inventées retirées": "{count} invented dives removed",
+    "Aucune synchronisation en cours.": "No synchronisation in progress.",
+    "L'ordinateur ne répond pas. Vérifiez que le clip est bien enfoncé sur les contacts et réveillez l'ordinateur, puis recommencez.": "The computer is not responding. Check that the clip is firmly seated on the contacts, wake the computer up, then try again.",
+    "plongées reçues : {count}": "dives received: {count}",
+    "plongées envoyées : {count}": "dives sent: {count}",
+    "notes reçues : {count}": "notes received: {count}",
+    "plongées retirées : {count}": "dives removed: {count}",
+    "Modifications envoyées.": "Changes sent.",
+    "Carnet déjà à jour.": "Logbook already up to date.",
+    "Carnet synchronisé": "Logbook synchronised",
+    "Pas de connexion à GitHub. Le carnet sera synchronisé plus tard.": "No connection to GitHub. The logbook will be synchronised later.",
+    "La clé d'accès GitHub est refusée : elle a peut-être expiré.": "The GitHub access token was rejected: it may have expired.",
+    "Dépôt du carnet introuvable : vérifiez son nom et les droits de la clé.": "Logbook repository not found: check its name and the token's permissions.",
+    "GitHub refuse l'accès : la clé doit avoir le droit « Contents : Read and write » sur le dépôt du carnet.": "GitHub denied access: the token needs the \"Contents: Read and write\" permission on the logbook repository.",
+    "GitHub a répondu {status}. {detail}": "GitHub answered {status}. {detail}",
+    "Indiquez le dépôt sous la forme « compte/nom ».": "Enter the repository as \"account/name\".",
+    "Ce dépôt est public : vos plongées y seraient visibles de tous. Choisissez un dépôt privé.": "This repository is public: everyone could see your dives. Choose a private repository.",
+    "Le contenu du dépôt est illisible ({error}).": "The repository contents cannot be read ({error}).",
+    "Un autre appareil écrit dans le dépôt. Réessayez dans un instant.": "Another device is writing to the repository. Try again in a moment.",
+    "Ce carnet vient d'une version plus récente : mettez Thermocline à jour.": "This logbook comes from a newer version: update Thermocline.",
     "Pas encore placé sur la carte": "Not placed on the map yet",
     "Position": "Position",
     "Latitude et longitude, si vous les connaissez déjà.": (
@@ -1235,6 +1264,45 @@ EN: dict[str, str] = {
     "vitesse de remontée": "ascent rate",
     "E": "E",
     "O": "W",
+    # -- synchronisation ----------------------------------------------------
+    "Synchronisation": "Sync",
+    "Synchroniser": "Synchronise",
+    "Synchronisation…": "Synchronising…",
+    "Synchronisé à {time}": "Synchronised at {time}",
+    "Échange les plongées et les notes avec vos autres appareils, à travers votre dépôt GitHub privé": (
+        "Exchanges dives and notes with your other devices, through your private GitHub repository"
+    ),
+    "Modifié sur deux appareils ({names}) : les commentaires ont été réunis, et le reste garde la saisie de cet ordinateur.": (
+        "Changed on two devices ({names}): the comments were merged, and everything else keeps what was entered on this computer."
+    ),
+    "La clé d'accès GitHub manque : ajoutez-la dans Paramètres › Synchronisation.": (
+        "The GitHub access token is missing: add it in Settings › Sync."
+    ),
+    "Garde le même carnet sur l'ordinateur et le téléphone, à travers un dépôt GitHub privé qui vous appartient. Laissez le dépôt vide pour que rien ne soit envoyé.": (
+        "Keeps the same logbook on your computer and phone, through a private GitHub repository that belongs to you. Leave the repository empty and nothing is sent."
+    ),
+    "compte/nom": "account/name",
+    "Dépôt du carnet": "Logbook repository",
+    "Clé d'accès GitHub": "GitHub access token",
+    "Tester": "Test",
+    "Le dépôt est privé et la clé fonctionne.": (
+        "The repository is private and the token works."
+    ),
+    "déjà enregistrée ; laissez vide pour la garder": (
+        "already saved; leave empty to keep it"
+    ),
+    "<b>La première fois</b><br>1. Créez un dépôt <a style='color:{color}' href='{repository}'>sur GitHub</a>, en choisissant <b>Private</b>.<br>2. Créez une <a style='color:{color}' href='{key}'>clé d'accès</a>. Sous « Repository access », choisissez <b>Only select repositories</b> et ce seul dépôt. Sous « Permissions », ajoutez <b>Contents</b> avec <b>Read and write</b>.<br>3. Copiez la clé ci-dessus. Une clé expire : il faudra alors en créer une autre.": (
+        "<b>The first time</b><br>1. Create a repository <a style='color:{color}' href='{repository}'>on GitHub</a>, choosing <b>Private</b>.<br>2. Create an <a style='color:{color}' href='{key}'>access token</a>. Under “Repository access”, choose <b>Only select repositories</b> and that repository alone. Under “Permissions”, add <b>Contents</b> with <b>Read and write</b>.<br>3. Paste the token above. Tokens expire: you will then need to create a new one."
+    ),
+    "La clé est gardée dans le coffre de ce système, jamais avec les réglages ni dans le carnet.": (
+        "The token is kept in this system's credential store, never with the settings or in the logbook."
+    ),
+    "Ce système n'a pas de coffre accessible : la clé sera gardée dans le fichier {path}, lisible par vous seul.": (
+        "This system has no credential store available: the token will be kept in the file {path}, readable only by you."
+    ),
+    "Le coffre du système a refusé la clé : elle est gardée dans le fichier {path}.": (
+        "The system's credential store refused the token: it is kept in the file {path}."
+    ),
     # -- modes de plongee ---------------------------------------------------
     "Air": "Air",
     "Profondimètre": "Gauge",

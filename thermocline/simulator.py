@@ -35,6 +35,9 @@ HEADER_SIZE = 0x5C
 SAMPLE_SIZE = 8
 FIELDS_SIZE = HEADER_SIZE - 4
 
+#: Numero de serie des plongees inventees: il sert a ne jamais les synchroniser.
+SIMULATED_SERIAL = "9900001"
+
 #: Modeles que le mode demo sait imiter.
 DEMO_MODELS: tuple[str, ...] = ("Quad", "Puck Pro", "Smart", "Quad Air", "Quad2", "Sirius")
 
@@ -349,7 +352,7 @@ class SimulatedDevice:
         self.spec = spec
         self.model_id = spec.model_id
         self.model_name = spec.name
-        self.serial = "9900001"
+        self.serial = SIMULATED_SERIAL
         self.memory_size = 0x100000
         self.packet_size = 256
         self.layout = MemoryLayout(0x100000, 0x00A000, 0x100000)

@@ -5,8 +5,9 @@ Une carte imprimee demande deux choses, gardees dans le dossier `cartes`:
     lieux.json                   position de chaque site, retrouve par son nom
     zone_<lat>_<lon>_<km>.json   donnees OpenStreetMap des alentours
 
-Rien n'est telecharge ici: `ui/place_dialog.py` s'en charge, seulement quand
-le plongeur place un site, et pour les seuls alentours de ce site.
+Rien n'est telecharge ici: `ui/place_dialog.py` s'en charge, quand le plongeur
+place un site ou quand la position d'un site arrive d'un autre appareil, et pour
+les seuls alentours de ce site.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import json
 import logging
 import math
 import re
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -30,6 +32,10 @@ MAX_LATITUDE = 80.0
 """Au-dela, la projection des cartes n'a plus de sens."""
 LAND = Path(__file__).resolve().parent / "resources" / "land.json.gz"
 """Terres emergees de Natural Earth (domaine public), au dixieme de degre pres."""
+
+
+_lock = threading.RLock()
+"""La synchronisation ecrit `lieux.json` depuis son propre fil."""
 
 
 def folder() -> Path:
@@ -47,10 +53,11 @@ def _key(site: str) -> str:
 def positions() -> dict[str, tuple[float, float]]:
     """Positions connues, par nom de site normalise; vide si rien n'est lisible."""
     path = folder() / "lieux.json"
-    if not path.exists():
-        return {}
     try:
-        content = json.loads(path.read_text(encoding="utf-8"))
+        with _lock:
+            if not path.exists():
+                return {}
+            content = json.loads(path.read_text(encoding="utf-8"))
         return {_key(site): (float(lat), float(lon)) for site, (lat, lon) in content.items()}
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         log.warning("Positions des sites illisibles (%s).", exc)
@@ -65,14 +72,15 @@ def find(site: str) -> tuple[float, float] | None:
 
 def remember(site: str, lat: float, lon: float) -> None:
     """Associe une position a un nom de site; oublie le fond de carte devenu inutile."""
-    known = positions()
-    before = known.get(_key(site))
-    known[_key(site)] = (lat, lon)
-    folder().mkdir(parents=True, exist_ok=True)
-    path = folder() / "lieux.json"
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
-    temporary.replace(path)
+    with _lock:
+        known = positions()
+        before = known.get(_key(site))
+        known[_key(site)] = (lat, lon)
+        folder().mkdir(parents=True, exist_ok=True)
+        path = folder() / "lieux.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
+        temporary.replace(path)
     if before and zone_path(*before) not in {zone_path(*spot) for spot in known.values()}:
         zone_path(*before).unlink(missing_ok=True)
 

@@ -2,10 +2,20 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
-## Non publié · Unreleased
+## 1.2.0
 
 ### Français
 
+- **Synchronisation** facultative du carnet entre l'ordinateur, le téléphone et la
+  tablette, par un dépôt GitHub privé qui vous appartient
+  (**Paramètres › Synchronisation**). Automatique à l'ouverture, après une modification
+  et en quittant, ou d'un clic sur « Synchroniser ». Les commentaires écrits sur deux
+  appareils sont tous les deux gardés, et la clé d'accès va dans le coffre du système.
+- **Application Android**, qui lit aussi l'ordinateur de plongée par câble, et
+  **[page web](https://pataclop.github.io/thermocline/)** pour tous les autres
+  appareils. Sur iPad et iPhone, le carnet est synchronisé, mais la lecture par câble
+  n'est pas possible.
+- Les fonds de carte des sites placés sur un autre appareil se téléchargent tout seuls.
 - **Impression d'une plongée** (`Ctrl+P`) : six designs en couleur (Aquarelle, Lagon,
   Abysses, Rétro, Marée, Grand bleu) et une fiche classique en noir sur blanc, avec les
   valeurs importantes et les courbes de profondeur, de température et de vitesse de remontée. A5 réduit
@@ -27,6 +37,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### English
 
+- Optional **synchronisation** of the logbook between computer, phone and tablet,
+  through a private GitHub repository that belongs to you (**Settings › Sync**).
+  Automatic on opening, after a change and on quitting, or with a click on
+  "Synchronise". Comments written on two devices are both kept, and the access token
+  goes into the system's credential store.
+- **Android application**, which also reads the dive computer over a cable, and a
+  **[web page](https://pataclop.github.io/thermocline/)** for every other device. On
+  iPad and iPhone the logbook is synchronised, but cable reading is not possible.
+- Maps of sites placed on another device are downloaded on their own.
 - **Print a dive** (`Ctrl+P`): six colour designs (Watercolour, Lagoon, Abyss, Retro,
   Tide, Big blue) and a classic black-on-white sheet, with the key figures and
   the depth, temperature and ascent rate curves. Small A5

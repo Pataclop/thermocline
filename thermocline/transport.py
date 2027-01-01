@@ -16,8 +16,11 @@ import sys
 import time
 from dataclasses import dataclass
 
-import serial
-from serial.tools import list_ports
+try:
+    import serial
+    from serial.tools import list_ports
+except ImportError:  # pragma: no cover - telephone et navigateur ont leur propre liaison
+    serial = list_ports = None
 
 from .i18n import T
 

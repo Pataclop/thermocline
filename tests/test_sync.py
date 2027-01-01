@@ -1,0 +1,242 @@
+"""Synchronisation du carnet, face a un GitHub de poche tenu en memoire."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from thermocline import places, sync
+from thermocline.importer import import_dives
+from thermocline.simulator import SimulatedDevice
+from thermocline.storage import Database
+from thermocline.sync import Request, Response
+
+
+class FakeGitHub:
+    """Le strict necessaire de l'API: arbres, commits et une branche."""
+
+    def __init__(self, private: bool = True) -> None:
+        self.private = private
+        self.blobs: dict[str, str] = {}
+        self.trees: dict[str, dict[str, str]] = {}
+        self.head = ""
+        self.writes = 0
+        self.before_move = None
+
+    @property
+    def files(self) -> dict[str, str]:
+        return {path: self.blobs[sha] for path, sha in self.trees[self.head].items()}
+
+    def _tree(self, files: dict[str, str]) -> str:
+        sha = hashlib.sha1(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        self.trees[sha] = files
+        return sha
+
+    def _blob(self, text: str) -> str:
+        sha = sync.blob_sha(text)
+        self.blobs[sha] = text
+        return sha
+
+    def __call__(self, request: Request) -> Response:
+        path = request.path.removeprefix("/repos/moi/carnet")
+        body = request.body or {}
+        if path == "":
+            return Response(200, {"private": self.private})
+        if path.startswith("/git/ref/"):
+            if not self.head:
+                return Response(409, {"message": "Git Repository is empty."})
+            return Response(200, {"object": {"sha": self.head}})
+        if path.startswith("/contents/"):
+            text = base64.b64decode(body["content"]).decode()
+            self.head = self._tree({"README.md": self._blob(text)})
+            return Response(201, {})
+        if path.startswith("/git/trees/"):
+            sha = path.split("/")[-1].split("?")[0]
+            return Response(200, {"sha": sha, "tree": [
+                {"path": name, "sha": blob, "type": "blob"}
+                for name, blob in self.trees[sha].items()
+            ]})
+        if path.startswith("/git/blobs/"):
+            text = self.blobs[path.split("/")[-1]]
+            return Response(200, {"content": base64.encodebytes(text.encode()).decode()})
+        if path == "/git/trees":
+            files = dict(self.trees[body["base_tree"]])
+            for item in body["tree"]:
+                if "content" in item:
+                    files[item["path"]] = self._blob(item["content"])
+                else:
+                    del files[item["path"]]
+            return Response(201, {"sha": self._tree(files)})
+        if path == "/git/commits":
+            self.parent = body["parents"][0]
+            return Response(201, {"sha": body["tree"]})
+        if self.before_move:
+            action, self.before_move = self.before_move, None
+            action()
+        if self.parent != self.head:
+            return Response(422, {"message": "Update is not a fast forward"})
+        self.head, self.writes = body["sha"], self.writes + 1
+        return Response(200, {})
+
+
+class SyncTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.github = FakeGitHub()
+        self.pc, self.phone = self.device(), self.device()
+
+    def device(self) -> tuple[Database, str]:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        database = Database(Path(folder.name) / "dives.sqlite")
+        self.addCleanup(database.close)
+        return database, folder.name
+
+    def fill(self, device: tuple[Database, str], count: int = 4) -> None:
+        source = SimulatedDevice(count=count)
+        source.serial, source.sites = "1234567", {}
+        with mock.patch.dict(os.environ, THERMOCLINE_HOME=device[1]):
+            import_dives(device[0], source, full=True)
+
+    def sync(self, device: tuple[Database, str]) -> sync.SyncResult:
+        with mock.patch.dict(os.environ, THERMOCLINE_HOME=device[1]):
+            return sync.run(sync.synchronize(device[0], "moi/carnet"), self.github)
+
+    def both(self) -> None:
+        self.fill(self.pc)
+        self.sync(self.pc)
+        self.sync(self.phone)
+
+    @staticmethod
+    def first(device: tuple[Database, str]):
+        return device[0].list_dives("asc")[0]
+
+    def test_a_new_device_receives_everything(self) -> None:
+        self.fill(self.pc)
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, site="Épave", notes="Belle\nvisi", tank_volume=15)
+        with mock.patch.dict(os.environ, THERMOCLINE_HOME=self.pc[1]):
+            places.remember("Épave", 43.1, 5.2)
+        self.assertEqual(self.sync(self.pc).sent, 4)
+        self.assertEqual(self.sync(self.phone).received, 4)
+        self.assertEqual(self.pc[0].list_dives(), self.phone[0].list_dives())
+        for dive in self.pc[0].list_dives():
+            self.assertEqual(self.pc[0].load_dive(dive.uid), self.phone[0].load_dive(dive.uid))
+        with mock.patch.dict(os.environ, THERMOCLINE_HOME=self.phone[1]):
+            self.assertEqual(places.position("épave"), (43.1, 5.2))
+
+    def test_nothing_is_written_when_nothing_changed(self) -> None:
+        self.both()
+        writes = self.github.writes
+        for device in (self.pc, self.phone, self.pc):
+            result = self.sync(device)
+            self.assertFalse(result.pushed or result.changed)
+        self.assertEqual(self.github.writes, writes)
+
+    def test_changes_made_apart_are_both_kept(self) -> None:
+        self.both()
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, site="Le Sec", notes="du PC")
+        self.phone[0].update_annotations(uid, buddy="Camille", notes="du bord")
+        self.sync(self.pc)
+        result = self.sync(self.phone)
+        self.sync(self.pc)
+        for device in (self.pc, self.phone):
+            dive = self.first(device)
+            self.assertEqual((dive.site, dive.buddy), ("Le Sec", "Camille"))
+            self.assertEqual(dive.notes, "du bord\ndu PC")
+        self.assertEqual(result.conflicts, [uid])
+
+    def test_importing_the_same_dives_twice_keeps_the_notes(self) -> None:
+        self.fill(self.pc)
+        self.fill(self.phone)
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, site="Le Sec", rating=4, pressure_end=70)
+        self.sync(self.pc)
+        result = self.sync(self.phone)
+        self.assertEqual(result.conflicts, [])
+        dive = self.first(self.phone)
+        self.assertEqual((dive.site, dive.rating, dive.pressure_end), ("Le Sec", 4, 70))
+        self.assertTrue(dive.tank_edited)
+
+    def test_hiding_then_restoring_reaches_the_other_device(self) -> None:
+        self.both()
+        hidden = self.first(self.pc)
+        self.phone[0].hide_dive(hidden.uid)
+        self.sync(self.phone)
+        self.assertEqual(self.sync(self.pc).removed, 1)
+        self.assertEqual(self.pc[0].hidden_count(), 1)
+        self.pc[0].restore_hidden(hidden.device_serial, hidden.fingerprint)
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.assertEqual(self.phone[0].hidden_count(), 0)
+
+    def test_joining_reaches_the_other_device(self) -> None:
+        self.both()
+        first, second = self.pc[0].list_dives("asc")[:2]
+        self.pc[0].conn.execute(
+            "UPDATE dives SET joined_to = ? WHERE uid = ?", (first.uid, second.uid))
+        self.pc[0].conn.commit()
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.assertEqual(len(self.phone[0].list_dives()), 3)
+        self.pc[0].separate_dive(first.uid)
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.assertEqual(len(self.phone[0].list_dives()), 4)
+
+    def test_an_emptied_logbook_does_not_empty_the_repository(self) -> None:
+        self.both()
+        for dive in self.pc[0].list_dives():
+            self.pc[0].delete_dive(dive.uid)
+        self.assertEqual(self.sync(self.pc).received, 4)
+        self.assertEqual(len(self.pc[0].list_dives()), 4)
+
+    def test_one_deleted_dive_is_deleted_everywhere(self) -> None:
+        self.both()
+        self.pc[0].delete_dive(self.first(self.pc).uid)
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.assertEqual(len(self.phone[0].list_dives()), 3)
+
+    def test_two_devices_writing_at_once(self) -> None:
+        self.both()
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, site="Le Sec")
+        self.phone[0].update_annotations(uid, buddy="Camille")
+        self.github.before_move = lambda: self.sync(self.phone)
+        self.sync(self.pc)
+        dive = self.first(self.pc)
+        self.assertEqual((dive.site, dive.buddy), ("Le Sec", "Camille"))
+
+    def test_a_public_repository_is_refused(self) -> None:
+        self.github.private = False
+        self.fill(self.pc)
+        with self.assertRaises(sync.SyncError):
+            self.sync(self.pc)
+        self.assertEqual(self.github.writes, 0)
+
+    def test_invented_dives_stay_here(self) -> None:
+        with mock.patch.dict(os.environ, THERMOCLINE_HOME=self.pc[1]):
+            import_dives(self.pc[0], SimulatedDevice(count=2))
+        self.assertEqual(self.sync(self.pc).sent, 0)
+        self.assertEqual(len(self.pc[0].list_dives()), 2)
+
+    def test_a_failure_leaves_the_logbook_alone(self) -> None:
+        self.fill(self.pc)
+        before = self.pc[0].list_dives()
+        for status in (0, 401, 403, 404, 500):
+            with self.assertRaises(sync.SyncError):
+                sync.run(sync.synchronize(self.pc[0], "moi/carnet"), lambda _, s=status: Response(s))
+        with self.assertRaises(sync.SyncError):
+            sync.run(sync.synchronize(self.pc[0], "sans-compte"), self.github)
+        self.assertEqual(self.pc[0].list_dives(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

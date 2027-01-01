@@ -5,8 +5,8 @@
 # Thermocline
 
 **Carnet de plongée local pour les ordinateurs Mares.**
-Branchez le câble, importez, analysez. Aucun compte, aucun service en ligne :
-votre carnet reste sur votre machine.
+Branchez le câble, importez, analysez. Votre carnet reste sur votre machine,
+et rejoint votre téléphone si vous le souhaitez, par votre propre dépôt privé.
 
 [**English version →**](README.en.md)
 
@@ -30,6 +30,7 @@ votre carnet reste sur votre machine.
 - [Bloc et consommation](#bloc-et-consommation)
 - [Saturation des tissus](#saturation-des-tissus)
 - [Plongées masquées](#plongées-masquées)
+- [Téléphone, tablette et synchronisation](#téléphone-tablette-et-synchronisation)
 - [Données, exports et mode portable](#données-exports-et-mode-portable)
 - [Ligne de commande](#ligne-de-commande)
 - [Quand ça ne marche pas](#quand-ça-ne-marche-pas)
@@ -143,7 +144,7 @@ les courbes et à quoi correspondent les seuils.
 
 ## Paramètres
 
-**Outils › Paramètres** (`Ctrl+,`) — six volets.
+**Outils › Paramètres** (`Ctrl+,`) — sept volets.
 
 ![Paramètres · Ordinateur](docs/parametres-ordinateur.png)
 
@@ -186,6 +187,10 @@ ni sa décompression.
 
 ### Données
 Emplacement de la base de plongées et du dossier d'export.
+
+### Synchronisation
+Dépôt privé du carnet et clé d'accès : voir
+[Téléphone, tablette et synchronisation](#téléphone-tablette-et-synchronisation).
 
 ### Diagnostic
 Versions, chemins, ports détectés. C'est ce qu'il faut copier dans une demande
@@ -245,6 +250,43 @@ plongées de l'ancien propriétaire. La plongée reste dans l'appareil : le bout
 
 ---
 
+## Téléphone, tablette et synchronisation
+
+Le même carnet se consulte et se complète ailleurs que sur l'ordinateur :
+
+| Appareil | Comment | Carnet synchronisé | Lecture par câble |
+|---|---|---|---|
+| **Téléphone ou tablette Android** | application Android, ou la page web | oui | oui, avec l'application et un adaptateur USB |
+| **iPad, iPhone** | [page web](https://pataclop.github.io/thermocline/), à ajouter à l'écran d'accueil | oui | **non** : Apple ne laisse pas une page parler à un port USB |
+| **Un autre ordinateur** | ce programme, ou la [page web](https://pataclop.github.io/thermocline/) | oui | oui ; depuis la page, seulement avec un navigateur qui gère les ports série, comme Chrome ou Edge |
+
+La synchronisation est **facultative**, et rien n'est envoyé tant qu'elle n'est
+pas réglée. Elle passe par un dépôt GitHub **privé qui vous appartient** : il n'y a
+pas de serveur Thermocline. Il vous faut un compte GitHub, gratuit.
+
+1. Créez un [nouveau dépôt](https://github.com/new) en choisissant **Private**.
+   Un dépôt public est refusé, car vos plongées y seraient visibles de tous.
+2. Créez une [clé d'accès](https://github.com/settings/personal-access-tokens/new).
+   Sous « Repository access », choisissez **Only select repositories** et ce seul
+   dépôt ; sous « Permissions », ajoutez **Contents** avec **Read and write**.
+3. Dans **Paramètres › Synchronisation**, indiquez le dépôt (`compte/nom`) et la
+   clé, puis **Tester**. Faites de même sur chaque appareil, si possible avec une
+   clé par appareil : vous pourrez en retirer une sans toucher aux autres.
+
+L'échange se fait ensuite tout seul : à l'ouverture, quelques secondes après une
+modification et en quittant. Le bouton **Synchroniser** le lance tout de suite.
+Sans réseau, le carnet fonctionne comme d'habitude et se met à jour plus tard. Si
+deux appareils ont changé le commentaire d'une même plongée, les deux textes sont
+gardés.
+
+Le dépôt contient les profils, les notes, les noms et les positions des sites. Les
+plongées du mode démo n'y vont pas. La clé est gardée dans le coffre du système
+(gestionnaire d'identification de Windows, trousseau de macOS, service de secrets
+sous Linux) ; à défaut, dans un fichier `github.key` lisible par vous seul, à côté
+des réglages. Une clé expire : créez-en une autre quand GitHub la refuse.
+
+---
+
 ## Données, exports et mode portable
 
 - Base par défaut : `~/.thermocline/dives.sqlite`. Un carnet laissé par une
@@ -268,9 +310,11 @@ plongées de l'ancien propriétaire. La plongée reste dans l'appareil : le bout
   position du site est connue.
 - **Placer un site** : le bouton « Carte… » de l'onglet Carnet, ou « Placer le
   site… » dans l'aperçu avant impression, ouvre une carte OpenStreetMap. Un clic
-  place le site, pour toutes ses plongées. C'est le seul moment où l'application
-  va sur Internet : elle demande la carte affichée, puis les alentours du point
-  choisi, et n'envoie ni le nom du site ni rien du carnet.
+  place le site, pour toutes ses plongées. L'application demande alors à
+  OpenStreetMap la carte affichée, puis les alentours du point choisi, sans envoyer
+  le nom du site ni rien du carnet. Quand un site a été placé sur un autre appareil,
+  ses alentours sont demandés de la même façon après la synchronisation. Hors des
+  cartes et de la synchronisation, l'application ne va jamais sur Internet.
 - **Numéroter** : votre propre numéro de plongée se saisit dans l'onglet Carnet ;
   les suivantes continuent à partir de lui. Les plongées marquées
   « Entraînement » (fosse, piscine…) ne comptent pas et prennent une décimale (6.1). Un clic droit sur une sélection permet aussi de la
@@ -288,7 +332,8 @@ complétée à l'ouverture, sans perte.
 Posez un fichier vide nommé `portable.txt` à côté de l'exécutable : la base et
 les réglages sont alors rangés dans un sous-dossier `donnees` au même endroit.
 De quoi emporter le carnet sur une clé USB, ou l'utiliser sur un poste où le
-dossier personnel est verrouillé.
+dossier personnel est verrouillé. La clé de synchronisation ne suit pas : elle se
+saisit une fois sur chaque poste.
 
 ---
 
@@ -361,7 +406,7 @@ python tools/build.py
 python -m unittest discover -s tests -t .
 ```
 
-92 tests, sans matériel ni affichage. `tests/test_protocol.py` rejoue le
+Près de 190 tests, sans matériel ni affichage. `tests/test_protocol.py` rejoue le
 dialogue octet par octet contre de faux ordinateurs en mémoire — les trois
 familles, le découpage en paquets, la reprise sur trame corrompue, le parcours
 du buffer circulaire y compris lors du bouclage, le réassemblage des objets
@@ -417,6 +462,9 @@ thermocline/
   sheet.py           contenu et formats de la fiche imprimée
   dates.py           dates en toutes lettres, sans dépendre de la locale
   importer.py        orchestration de l'import
+  sync.py            synchronisation avec le dépôt privé
+  secret_store.py    clé d'accès, dans le coffre du système
+  mobile.py          le carnet pour la page web et Android
   cli.py             ligne de commande
   ui/                interface PyQt6 + pyqtgraph
   ui/sheets/         designs des fiches en couleur, globe et carte

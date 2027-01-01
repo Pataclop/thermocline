@@ -1,7 +1,8 @@
 """Choix du lieu d'une plongee sur une carte OpenStreetMap.
 
-Le reseau ne sert qu'ici, et seulement quand cette boite est ouverte: les
-tuiles de la carte affichee, puis, a l'enregistrement, les alentours du site.
+Les cartes ne demandent que deux choses au reseau: les tuiles de la carte
+affichee tant que cette boite est ouverte, et les alentours d'un site place ici
+(`ZoneDownload`) ou sur un autre appareil (`ZoneFiller`, apres une synchronisation).
 Le nom du site ne quitte jamais le poste, seules des coordonnees partent.
 """
 
@@ -10,6 +11,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import OrderedDict
+from collections.abc import Iterable
 
 from PyQt6 import QtCore, QtGui, QtNetwork, QtWidgets
 
@@ -29,6 +31,8 @@ ZONE_LIMIT = 20_000_000
 """Taille maximale du fond de carte d'un site (octets)."""
 RETRY_MS = 8_000
 ATTEMPTS = 3
+PAUSE_MS = 5_000
+"""Entre deux sites completes sans que personne n'attende."""
 
 Key = tuple[int, int, int]
 Status = QtNetwork.QNetworkReply.NetworkError
@@ -50,6 +54,133 @@ def request(url: str) -> QtNetwork.QNetworkRequest:
     found.setRawHeader(b"User-Agent", AGENT)
     found.setTransferTimeout(90_000)
     return found
+
+
+class ZoneDownload(QtCore.QObject):
+    """Telecharge et range les alentours d'un point, un seul a la fois."""
+
+    saved = QtCore.pyqtSignal()
+    failed = QtCore.pyqtSignal(str)
+    progress = QtCore.pyqtSignal(str)
+
+    def __init__(self, network: QtNetwork.QNetworkAccessManager,
+                 parent: QtCore.QObject | None = None) -> None:
+        super().__init__(parent)
+        self.network = network
+        self.spot = (0.0, 0.0)
+        self._reply: QtNetwork.QNetworkReply | None = None
+        self._attempt = 0
+        self._retry = QtCore.QTimer(self)
+        self._retry.setSingleShot(True)
+        self._retry.timeout.connect(self._fetch)
+
+    @property
+    def busy(self) -> bool:
+        return self._reply is not None or self._retry.isActive()
+
+    def start(self, lat: float, lon: float) -> None:
+        self.spot = (lat, lon)
+        self._attempt = 0
+        self._fetch()
+
+    def stop(self) -> None:
+        self._retry.stop()
+        reply, self._reply = self._reply, None
+        if reply is not None:
+            reply.abort()
+
+    def _fetch(self) -> None:
+        self._attempt += 1
+        wanted = request(OVERPASS)
+        wanted.setHeader(QtNetwork.QNetworkRequest.KnownHeaders.ContentTypeHeader,
+                         "application/x-www-form-urlencoded")
+        query = QtCore.QUrl.toPercentEncoding(places.zone_query(*self.spot))
+        reply = self.network.post(wanted, QtCore.QByteArray(b"data=" + query.data()))
+        self._reply = reply
+        reply.downloadProgress.connect(lambda done, _total: self._on_progress(reply, done))
+        reply.finished.connect(lambda: self._receive(reply))
+        self.progress.emit(T("Téléchargement des alentours…"))
+
+    def _on_progress(self, reply: QtNetwork.QNetworkReply, done: int) -> None:
+        if done > ZONE_LIMIT:
+            reply.setProperty("too_big", True)
+            reply.abort()
+        elif done:
+            self.progress.emit(T("Téléchargement des alentours… {size:.1f} Mo").format(
+                size=done / 1e6))
+
+    def _receive(self, reply: QtNetwork.QNetworkReply) -> None:
+        reply.deleteLater()
+        if self._reply is not reply:
+            return  # annule par `stop`
+        self._reply = None
+        code = reply.attribute(QtNetwork.QNetworkRequest.Attribute.HttpStatusCodeAttribute)
+        problem = ""
+        if reply.property("too_big"):
+            problem = T("la zone est trop lourde")
+        elif reply.error() != Status.NoError:
+            if code in (429, 502, 503, 504) and self._attempt < ATTEMPTS:
+                # Serveur partage et occupe: on patiente un peu.
+                self._retry.start(RETRY_MS)
+                self.progress.emit(T("Le serveur est occupé, nouvel essai dans un instant…"))
+                return
+            problem = reply.errorString()
+        else:
+            try:
+                places.save_zone(*self.spot, reply.readAll().data())
+            except (OSError, ValueError) as exc:
+                problem = str(exc)
+        if problem:
+            log.warning("Fond de carte non téléchargé : %s", problem)
+            self.failed.emit(problem)
+        else:
+            self.saved.emit()
+
+
+class ZoneFiller(QtCore.QObject):
+    """Complete sans bruit les fonds de carte des sites places sur un autre appareil."""
+
+    def __init__(self, parent: QtCore.QObject | None = None) -> None:
+        super().__init__(parent)
+        self._waiting: list[tuple[float, float]] = []
+        self._refused: set[tuple[float, float]] = set()
+        self._download = ZoneDownload(QtNetwork.QNetworkAccessManager(self), self)
+        self._download.saved.connect(self._rest)
+        self._download.failed.connect(self._give_up)
+        self._pause = QtCore.QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.timeout.connect(self._next)
+
+    def fill(self, sites: Iterable[str]) -> None:
+        """Cherche ce qui manque pour ces sites; sans effet pour les autres."""
+        known = (places.position(site) for site in dict.fromkeys(sites))
+        self._waiting = [
+            spot for spot in dict.fromkeys(known)
+            if spot and abs(spot[0]) <= places.MAX_LATITUDE and spot not in self._refused
+        ]
+        if not self._download.busy and not self._pause.isActive():
+            self._next()
+
+    def stop(self) -> None:
+        self._waiting.clear()
+        self._pause.stop()
+        self._download.stop()
+
+    def _next(self) -> None:
+        while self._waiting:
+            spot = self._waiting.pop(0)
+            if not places.zone_path(*spot).exists():
+                self._download.start(*spot)
+                return
+
+    def _rest(self) -> None:
+        if self._waiting:
+            self._pause.start(PAUSE_MS)
+
+    def _give_up(self, _problem: str) -> None:
+        """Serveur indisponible: on le laisse tranquille jusqu'a la prochaine fois."""
+        self._refused.add(self._download.spot)
+        self._waiting.clear()
 
 
 class MapView(QtWidgets.QWidget):
@@ -318,12 +449,11 @@ class PlaceDialog(QtWidgets.QDialog):
         cache.setCacheDirectory(str(places.folder() / "tuiles"))
         cache.setMaximumCacheSize(CACHE_BYTES)
         self.network.setCache(cache)
-        self._reply: QtNetwork.QNetworkReply | None = None
-        self._attempt = 0
+        self.zone = ZoneDownload(self.network, self)
+        self.zone.saved.connect(self._done)
+        self.zone.failed.connect(self._on_failed)
+        self.zone.progress.connect(self._on_progress)
         self._offline = False
-        self._retry = QtCore.QTimer(self)
-        self._retry.setSingleShot(True)
-        self._retry.timeout.connect(self._fetch)
 
         self.site_edit = QtWidgets.QLineEdit(site)
         self.site_edit.setPlaceholderText(T("Nom du site"))
@@ -422,7 +552,7 @@ class PlaceDialog(QtWidgets.QDialog):
 
     @property
     def _busy(self) -> bool:
-        return self._reply is not None or self._retry.isActive()
+        return self.zone.busy
 
     def _refresh(self) -> None:
         busy = self._busy
@@ -454,63 +584,20 @@ class PlaceDialog(QtWidgets.QDialog):
     def save(self) -> None:
         if not self.site or not self.map.pin or self._busy:
             return
-        self._attempt = 0
         if places.zone_path(*self.map.pin).exists():
             self._done()
         else:
-            self._fetch()
+            self.zone.start(*self.map.pin)
 
-    def _fetch(self) -> None:
-        self._attempt += 1
-        wanted = request(OVERPASS)
-        wanted.setHeader(QtNetwork.QNetworkRequest.KnownHeaders.ContentTypeHeader,
-                         "application/x-www-form-urlencoded")
-        query = QtCore.QUrl.toPercentEncoding(places.zone_query(*self.map.pin))
-        reply = self.network.post(wanted, QtCore.QByteArray(b"data=" + query.data()))
-        self._reply = reply
-        reply.downloadProgress.connect(lambda done, _total: self._on_progress(reply, done))
-        reply.finished.connect(lambda: self._receive(reply))
-        self.hint.setText(T("Téléchargement des alentours…"))
+    def _on_progress(self, text: str) -> None:
         self._refresh()
+        self.hint.setText(text)
 
-    def _on_progress(self, reply: QtNetwork.QNetworkReply, done: int) -> None:
-        if done > ZONE_LIMIT:
-            reply.setProperty("too_big", True)
-            reply.abort()
-        elif done:
-            self.hint.setText(T("Téléchargement des alentours… {size:.1f} Mo").format(
-                size=done / 1e6))
-
-    def _receive(self, reply: QtNetwork.QNetworkReply) -> None:
-        reply.deleteLater()
-        if self._reply is not reply:
-            return  # annule par la fermeture
-        self._reply = None
-        code = reply.attribute(QtNetwork.QNetworkRequest.Attribute.HttpStatusCodeAttribute)
-        problem = ""
-        if reply.property("too_big"):
-            problem = T("la zone est trop lourde")
-        elif reply.error() != Status.NoError:
-            if code in (429, 502, 503, 504) and self._attempt < ATTEMPTS:
-                # Serveur partage et occupe: on patiente un peu.
-                self._retry.start(RETRY_MS)
-                self.hint.setText(T("Le serveur est occupé, nouvel essai dans un instant…"))
-                self._refresh()
-                return
-            problem = reply.errorString()
-        else:
-            try:
-                places.save_zone(*self.map.pin, reply.readAll().data())
-            except (OSError, ValueError) as exc:
-                problem = str(exc)
-        if problem:
-            log.warning("Fond de carte non téléchargé : %s", problem)
-            self._refresh()
-            self.hint.setText(
-                T("Les alentours n'ont pas pu être téléchargés ({problem}). Réessayez "
-                  "dans un moment.").format(problem=problem))
-            return
-        self._done()
+    def _on_failed(self, problem: str) -> None:
+        self._refresh()
+        self.hint.setText(
+            T("Les alentours n'ont pas pu être téléchargés ({problem}). Réessayez "
+              "dans un moment.").format(problem=problem))
 
     def _done(self) -> None:
         try:
@@ -523,9 +610,6 @@ class PlaceDialog(QtWidgets.QDialog):
 
     def done(self, result: int) -> None:
         """Fermeture, quelle qu'en soit la cause: plus rien ne doit circuler."""
-        self._retry.stop()
-        reply, self._reply = self._reply, None
-        if reply is not None:
-            reply.abort()
+        self.zone.stop()
         self.map.stop()
         super().done(result)
