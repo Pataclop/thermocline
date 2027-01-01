@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Thermocline</string>
+    <string name="cable_missing">No cable detected. Plug the dive computer cable into the phone, with a USB-C (OTG) adapter if needed, then try again.</string>
+    <string name="cable_refused">Without access to the cable, the dive computer cannot be read. Try again and accept the request.</string>
+    <string name="cable_busy">A read is already in progress.</string>
+    <string name="cable_open_failed">The cable could not be opened. Unplug it, plug it back in, then try again.</string>
+    <string name="cable_lost">The cable was unplugged or stopped responding.</string>
+    <string name="cable_closed">The cable is not open.</string>
+    <string name="logbook_failed">The logbook could not be opened: %1$s</string>
+    <string name="webview_outdated">Thermocline needs a more recent version of “Android System WebView”. Update it from the Play Store, then reopen the app.</string>
+    <string name="no_app_for_link">No app can open this link.</string>
+</resources>

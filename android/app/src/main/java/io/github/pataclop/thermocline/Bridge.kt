@@ -1,0 +1,95 @@
+package io.github.pataclop.thermocline
+
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import org.json.JSONException
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.security.SecureRandom
+
+/**
+ * `window.ThermoclineAndroid`, decrit dans web/API.md.
+ *
+ * Android montre les objets ajoutes a toutes les pages, sans dire laquelle
+ * appelle. Chaque appel porte donc un mot de passe tire au demarrage, que seul
+ * connait un petit script injecte dans la page de l'application et nulle part
+ * ailleurs.
+ */
+class Bridge(private val view: WebView, private val activity: MainActivity, private val logbook: Logbook) {
+    private val secrets = Secrets(activity)
+    private val token = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+
+    @SuppressLint("RequiresFeature") // verifie par MainActivity avant de creer la page
+    fun install() {
+        view.addJavascriptInterface(this, "ThermoclineNative")
+        WebViewCompat.addDocumentStartJavaScript(view, script(), setOf(WebPage.ORIGIN))
+    }
+
+    private fun script() = """
+        if (window === window.top) (() => {
+          const native = window.ThermoclineNative, token = "$token";
+          const text = (value) => value == null ? "" : String(value);
+          window.ThermoclineAndroid = Object.freeze({
+            call: (id, name, json) => native.call(token, JSON.stringify(id), text(name), text(json) || "{}"),
+            readComputer: (id, full) => native.readComputer(token, JSON.stringify(id), !!full),
+            getSecret: (name) => native.getSecret(token, text(name)),
+            setSecret: (name, value) => native.setSecret(token, text(name), text(value)),
+          });
+        })();
+    """.trimIndent()
+
+    private fun check(given: String?) {
+        if (given != token) throw SecurityException("Appel refusé")
+    }
+
+    @JavascriptInterface
+    fun call(given: String?, id: String, name: String, json: String) {
+        check(given)
+        logbook.call(name, json) { answer ->
+            reply(id, answer)
+            if (name == "settings" || name == "set_settings") activity.applySettings(answer)
+        }
+    }
+
+    @JavascriptInterface
+    fun readComputer(given: String?, id: String, full: Boolean) {
+        check(given)
+        activity.runOnUiThread { activity.readComputer(full) { answer -> reply(id, answer) } }
+    }
+
+    @JavascriptInterface
+    fun getSecret(given: String?, name: String): String {
+        check(given)
+        return secrets.get(name)
+    }
+
+    @JavascriptInterface
+    fun setSecret(given: String?, name: String, value: String) {
+        check(given)
+        secrets.set(name, value)
+    }
+
+    /** `id` est rendu avec son type d'origine, nombre ou texte. */
+    private fun reply(id: String, answer: String) {
+        val value = try {
+            JSONTokener(id).nextValue()
+        } catch (_: JSONException) {
+            return
+        }
+        send("thermoclineReply", if (value is Number) value.toString() else quote(value.toString()), quote(answer))
+    }
+
+    fun progress(text: String) = send("thermoclineProgress", quote(text))
+
+    fun cable(plugged: Boolean) = send("thermoclineCable", plugged.toString())
+
+    private fun quote(text: String): String = JSONObject.quote(text)
+
+    private fun send(function: String, vararg arguments: String) = activity.runOnUiThread {
+        if (!activity.isDestroyed) {
+            view.evaluateJavascript("window.$function && window.$function(${arguments.joinToString()})", null)
+        }
+    }
+}
