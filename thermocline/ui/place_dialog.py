@@ -25,7 +25,7 @@ AGENT = b"dive-logbook/1.1"
 TILE = 256
 MIN_ZOOM, MAX_ZOOM = 2, 17
 CACHE_BYTES = 50_000_000
-ZONE_LIMIT = 10_000_000
+ZONE_LIMIT = 20_000_000
 """Taille maximale du fond de carte d'un site (octets)."""
 RETRY_MS = 8_000
 ATTEMPTS = 3

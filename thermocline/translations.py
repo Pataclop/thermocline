@@ -1184,8 +1184,8 @@ EN: dict[str, str] = {
     "La position de ce site n'est pas encore connue.": (
         "The position of this site is not known yet."
     ),
-    "Un globe et les alentours du site, sur une dizaine de kilomètres.": (
-        "A globe and the surroundings of the site, about ten kilometres across."
+    "Un globe et les alentours du site, sur une quinzaine de kilomètres.": (
+        "A globe and the surroundings of the site, about fifteen kilometres across."
     ),
     "Avec {buddy}": "With {buddy}",
     # -- choix du lieu ------------------------------------------------------

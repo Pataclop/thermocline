@@ -24,8 +24,8 @@ from ...places import REACH_KM, coordinates, on_land, outlines, zone_path
 from .canvas import CENTER, LEFT, RIGHT, Canvas, Data, Point, color, mix
 from .mapstyle import Style
 
-WIDE_KM = 10.0
-"""Largeur de la carte zoomee."""
+WIDE_KM = 15.0
+"""Largeur de la carte zoomee; sa hauteur, un peu plus grande, doit tenir dans la zone."""
 CREDIT = "© OpenStreetMap"
 """Mention imposee par la licence des donnees (ODbL)."""
 
@@ -385,7 +385,8 @@ def drift(around: Zone, tall: float) -> Point:
     land = near if not near.is_empty else around.land
     if land.is_empty:
         return 0.0, 0.0
-    room_x, room_y = REACH_KM - .4 - WIDE_KM / 2, REACH_KM - .4 - tall / 2
+    room_x = max(REACH_KM - .4 - WIDE_KM / 2, 0.0)
+    room_y = max(REACH_KM - .4 - tall / 2, 0.0)
     return (min(max(land.centroid.x * .6, -room_x), room_x),
             min(max(land.centroid.y * .6, -room_y), room_y))
 
@@ -397,7 +398,7 @@ def labels(c: Canvas, around: Zone, cx, cy, scale, window, style: Style) -> None
     taken = [(cx - 2.5, cy - 5.2, cx + 2.5, cy + 1.2), (x, y + h - 5.5, x + w, y + h)]
     shown: set[str] = set()
     for name, kind, a, b in sorted(around.names, key=lambda n: (rank.get(n[1], 9), math.hypot(n[2], n[3]))):
-        if not name or name in shown or len(shown) >= 4:
+        if not name or name in shown or len(shown) >= 5:
             continue
         # Un ilot ne sert de repere que faute de mieux: son nom couvrirait ses voisins.
         if kind == "islet" and len(shown) >= 2:

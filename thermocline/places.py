@@ -2,8 +2,8 @@
 
 Une carte imprimee demande deux choses, gardees dans le dossier `cartes`:
 
-    lieux.json                position de chaque site, retrouve par son nom
-    zone_<lat>_<lon>.json     donnees OpenStreetMap des alentours
+    lieux.json                   position de chaque site, retrouve par son nom
+    zone_<lat>_<lon>_<km>.json   donnees OpenStreetMap des alentours
 
 Rien n'est telecharge ici: `ui/place_dialog.py` s'en charge, seulement quand
 le plongeur place un site, et pour les seuls alentours de ce site.
@@ -24,8 +24,8 @@ from .i18n import T
 
 log = logging.getLogger(__name__)
 
-REACH_KM = 7.0
-"""Distance du site au bord de la zone enregistree."""
+REACH_KM = 10.0
+"""Distance du site au bord de la zone enregistree; son changement perime les zones."""
 MAX_LATITUDE = 80.0
 """Au-dela, la projection des cartes n'a plus de sens."""
 LAND = Path(__file__).resolve().parent / "resources" / "land.json.gz"
@@ -37,7 +37,7 @@ def folder() -> Path:
 
 
 def zone_path(lat: float, lon: float) -> Path:
-    return folder() / f"zone_{lat:.4f}_{lon:.4f}.json"
+    return folder() / f"zone_{lat:.4f}_{lon:.4f}_{REACH_KM:g}km.json"
 
 
 def _key(site: str) -> str:

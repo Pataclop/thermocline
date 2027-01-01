@@ -655,7 +655,7 @@ class PrintDialog(QtWidgets.QDialog):
         elif not self.has_places:
             reason = T("La position de ce site n'est pas encore connue.")
         else:
-            reason = T("Un globe et les alentours du site, sur une dizaine de kilomètres.")
+            reason = T("Un globe et les alentours du site, sur une quinzaine de kilomètres.")
         self.map_check.setToolTip(reason)
 
     def _unplaced(self, group: Sequence[PrintableDive]) -> PrintableDive | None:
