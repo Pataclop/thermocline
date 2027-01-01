@@ -163,6 +163,11 @@ class Settings:
     print_paper: str = "A4"
     """Feuille mise dans l'imprimante; plusieurs fiches y tiennent parfois."""
 
+    print_design: str = "aquarelle"
+    """Dernier design de fiche choisi (voir `sheet.DESIGNS`)."""
+    print_speed: bool = True
+    print_map: bool = True
+
     # -- champs non exposes dans la boite de dialogue
     last_port: str = ""
 

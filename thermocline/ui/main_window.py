@@ -1968,6 +1968,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             self.settings.print_format = dialog.fiche
             self.settings.print_paper = dialog.paper
+            self.settings.print_design = dialog.look.design
+            self.settings.print_speed = dialog.look.speed
+            self.settings.print_map = dialog.look.map
             self._save_settings()
             self.status.showMessage(dialog.done_message, 8000)
 

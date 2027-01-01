@@ -319,6 +319,8 @@ QCheckBox::indicator {{
     background: {p.panel_alt};
 }}
 QCheckBox::indicator:checked {{ background: {p.accent}; border-color: {p.accent}; }}
+QCheckBox:disabled {{ color: {p.text_muted}; }}
+QCheckBox::indicator:disabled {{ background: {p.bg}; border-color: {p.border}; }}
 
 QSplitter::handle {{ background: {p.border}; width: 1px; }}
 QToolTip {{

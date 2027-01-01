@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import datetime as _dt
+import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
-from thermocline import analytics, i18n, sheet
+from thermocline import analytics, config, i18n, places, sheet
 from thermocline.models import Dive, DiveMode, GasMix, Sample
 from thermocline.storage import DiveSummary
 
@@ -95,6 +97,10 @@ class SheetTests(unittest.TestCase):
         self.assertEqual(sheet.papers_for("A6"), [("A6", 1), ("A5", 2), ("A4", 4)])
         self.assertEqual(sheet.papers_for("A4"), [("A4", 1)])
 
+    def test_unknown_design_falls_back(self) -> None:
+        self.assertEqual(sheet.design_name("affiche"), sheet.DEFAULT_DESIGN)
+        self.assertEqual(sheet.design_name("classique"), "classique")
+
     def test_ticks_are_round_and_inside(self) -> None:
         self.assertEqual(sheet.ticks(0, 41.4), [0, 10, 20, 30, 40])
         self.assertEqual(sheet.ticks(12.2, 14.1, 4), [12.5, 13.0, 13.5, 14.0])
@@ -104,7 +110,7 @@ class SheetTests(unittest.TestCase):
 try:
     from PyQt6 import QtCore, QtGui, QtWidgets
 
-    from thermocline.ui import printing
+    from thermocline.ui import printing, sheets
 except ImportError:  # pragma: no cover - bibliotheques graphiques absentes
     printing = None
 
@@ -181,6 +187,89 @@ class PrintingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target = str(Path(folder) / "absent" / "fiche.pdf")
             self.assertFalse(printing.write_pdf(target, self.items(), "A6", "A6"))
+
+    # -- designs en couleur
+
+    def test_every_design_is_listed_and_named(self) -> None:
+        self.assertEqual(set(sheet.DESIGNS), {"classique", *sheets.DESIGNS})
+        self.assertEqual(set(sheets.labels()), set(sheets.DESIGNS))
+
+    def test_designs_draw_every_format_in_color(self) -> None:
+        for design in sheets.DESIGNS:
+            look = sheet.Look(design)
+            for item in self.items():
+                for fiche in sheet.FICHE_SIZES:
+                    paper = "A4" if fiche == "A5R" else fiche
+                    image = printing.render_image([item], fiche, paper, 40, look)
+                    grey = image.convertToFormat(QtGui.QImage.Format.Format_Grayscale8)
+                    self.assertNotEqual(grey.convertToFormat(image.format()), image)
+
+    def test_speed_can_be_hidden(self) -> None:
+        for design in sheet.DESIGNS:
+            shown, hidden = (
+                printing.render_image(self.items()[:1], "A6", "A6", 60,
+                                      sheet.Look(design, speed))
+                for speed in (True, False)
+            )
+            self.assertNotEqual(shown, hidden, design)
+
+    def test_a_design_stays_within_its_own_sheet(self) -> None:
+        width = sheet.FICHE_SIZES["A5R"][0]
+        for design in sheets.DESIGNS:
+            image = printing.render_image(
+                self.items()[:1], "A5R", "A4", 50, sheet.Look(design))
+            edge = round((width + 1) * 50 / 25.4)
+            outside = image.copy(edge, 0, image.width() - edge, image.height())
+            blank = outside.copy()
+            blank.fill(QtCore.Qt.GlobalColor.white)
+            self.assertEqual(outside, blank, design)
+
+    def test_color_pdf_has_the_expected_number_of_pages(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "couleur.pdf"
+            look = sheet.Look("lagon")
+            self.assertTrue(printing.write_pdf(str(path), self.items() * 3, "A6", "A4", look))
+            self.assertEqual(path.read_bytes().count(b"/Type /Page\n"), 2)
+
+    def test_map_appears_once_the_site_is_known(self) -> None:
+        item = self.items()[0]
+        look = sheet.Look("lagon")
+        coast = [{"lat": 43.0, "lon": 4.0}, {"lat": 43.0, "lon": 6.0}]
+        zone = {"elements": [
+            {"type": "way", "tags": {"natural": "coastline"}, "geometry": coast}]}
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"THERMOCLINE_HOME": home}):
+            without = printing.render_image([item], "A6", "A6", 60, look)
+            places.remember("  calanque ", 43.01, 5.0)
+            self.assertIsNone(places.find("Calanque"))
+            path = places.zone_path(43.01, 5.0)
+            path.write_text("{", encoding="utf-8")
+            # Un fond de carte abime n'empeche pas d'imprimer.
+            with self.assertLogs("thermocline.ui.sheets.mapstyle", "WARNING"):
+                self.assertEqual(
+                    printing.render_image([item], "A6", "A6", 60, look), without)
+            path.write_text(json.dumps(zone), encoding="utf-8")
+            self.assertEqual(places.find("Calanque"), (43.01, 5.0))
+            self.assertNotEqual(
+                printing.render_image([item], "A6", "A6", 60, look), without)
+            self.assertEqual(
+                printing.render_image([item], "A6", "A6", 60,
+                                      sheet.Look("lagon", map=False)), without)
+
+    def test_dialog_offers_the_map_only_when_possible(self) -> None:
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"THERMOCLINE_HOME": home}):
+            dialog = printing.PrintDialog(self.items(), config.Settings())
+            self.assertEqual(dialog.look, sheet.Look(sheet.DEFAULT_DESIGN))
+            self.assertFalse(dialog.map_check.isEnabled())
+            places.remember("Calanque", 43.01, 5.0)
+            places.zone_path(43.01, 5.0).write_text('{"elements": []}', encoding="utf-8")
+            dialog = printing.PrintDialog(self.items(), config.Settings())
+            self.assertTrue(dialog.map_check.isEnabled())
+            dialog.design_combo.setCurrentIndex(0)
+            self.assertFalse(dialog.map_check.isEnabled())
+            dialog.speed_check.setChecked(False)
+            self.assertEqual(dialog.look, sheet.Look("classique", speed=False))
 
 
 if __name__ == "__main__":

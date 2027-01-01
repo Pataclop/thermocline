@@ -257,11 +257,16 @@ plongées de l'ancien propriétaire. La plongée reste dans l'appareil : le bout
 - **Exporter le profil** : toutes les séries calculées de la plongée affichée —
   profondeur, température, gaz, vitesse, ppO2, CNS, OTU, PEA, pression, plafond,
   sursaturation.
-- **Imprimer** (`Ctrl+P`, ou clic droit sur une plongée) : une fiche en noir
-  sur blanc, sans aplat pour économiser l'encre, avec les valeurs importantes et
-  la courbe de profondeur et de température, la vitesse de remontée, et une place libre pour le tampon.
+- **Imprimer** (`Ctrl+P`, ou clic droit sur une plongée) : six designs en
+  couleur (Aquarelle, Lagon, Abysses, Rétro, Marée, Grand bleu) ou une fiche
+  classique en noir sur blanc, sans aplat pour économiser l'encre. Toutes ont les
+  valeurs importantes, le profil, la température, la vitesse de remontée (à
+  décocher si on veut) et une place libre pour le tampon.
   A5 réduit (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en
   PDF. Une feuille A4 reçoit deux fiches A5, réduites ou non, ou quatre fiches A6.
+  Un globe et une carte des alentours s'ajoutent aux fiches en couleur quand la
+  position du site est connue. En attendant de la choisir dans l'application :
+  `python tools/fetch_place.py "Nom du site" latitude longitude`.
 - **Numéroter** : votre propre numéro de plongée se saisit dans l'onglet Carnet ;
   les suivantes continuent à partir de lui. Les plongées marquées
   « Entraînement » (fosse, piscine…) ne comptent pas et prennent une décimale (6.1). Un clic droit sur une sélection permet aussi de la
@@ -404,12 +409,16 @@ thermocline/
   config.py          préférences, mode portable, diagnostic
   i18n.py            mécanique de traduction
   translations.py    catalogue français → anglais
+  places.py          positions des sites et fonds de carte
+  sheet.py           contenu et formats de la fiche imprimée
   dates.py           dates en toutes lettres, sans dépendre de la locale
   importer.py        orchestration de l'import
   cli.py             ligne de commande
   ui/                interface PyQt6 + pyqtgraph
+  ui/sheets/         designs des fiches en couleur, globe et carte
 tools/
   build.py           fabrication de l'exécutable
+  fetch_place.py     position et fond de carte d'un site
   make_icon.py       dessin de l'icône
   screenshots.py     captures d'écran de ce README
 ```
@@ -423,6 +432,10 @@ tools/
 [libdivecomputer](https://libdivecomputer.org/), publiés sous **LGPL 2.1**. Ce
 travail en dérive : le projet est donc distribué sous la
 [même licence](LICENSE).
+
+Cartes imprimées : terres émergées de [Natural Earth](https://www.naturalearthdata.com/)
+(domaine public), alentours © les contributeurs
+d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
 
 Merci à Jef Driesen et aux contributeurs de libdivecomputer, sans le travail de
 rétro-ingénierie desquels rien de tout cela ne serait lisible.

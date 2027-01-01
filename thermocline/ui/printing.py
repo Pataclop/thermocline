@@ -1,7 +1,8 @@
-"""Impression d'une plongee: noir sur blanc, traits fins, aucun aplat.
+"""Impression d'une plongee: fiche en couleur, ou classique en noir sur blanc.
 
-Une seule fonction dessine la fiche, `draw_sheet`. L'apercu, l'imprimante et
-le PDF l'appellent tous les trois: ce qu'on voit est ce qui sort.
+Les designs en couleur sont dans `sheets/`; la fiche classique, traits fins et
+aucun aplat, est dessinee ici. `draw_sheet` est la seule entree: l'apercu,
+l'imprimante et le PDF l'appellent tous les trois, ce qu'on voit est ce qui sort.
 """
 
 from __future__ import annotations
@@ -12,11 +13,12 @@ from dataclasses import dataclass
 
 from PyQt6 import QtCore, QtGui, QtPrintSupport, QtWidgets
 
-from .. import analytics, config, dates, sheet
+from .. import analytics, config, dates, places, sheet
 from ..analytics import DiveStats
 from ..i18n import T
 from ..models import Dive, Sample
 from ..storage import DiveSummary
+from . import sheets
 
 MARGIN = 7.0
 """Marge en mm: la plupart des imprimantes laissent 4 a 6 mm de blanc."""
@@ -29,6 +31,7 @@ MAX_NOTE_LINES = 7
 SPEED_HEIGHT = 11.5
 """Hauteur prise par la vitesse de remontee sous le profil (mm, en A6)."""
 
+CLASSIC = sheet.Look()
 BLACK = QtGui.QColor(0, 0, 0)
 Align = QtCore.Qt.AlignmentFlag
 PAGE_IDS = {
@@ -126,9 +129,19 @@ class _Pen:
 
 
 def draw_sheet(
-    painter: QtGui.QPainter, item: PrintableDive, paper: str, unit: float
+    painter: QtGui.QPainter,
+    item: PrintableDive,
+    paper: str,
+    unit: float,
+    look: sheet.Look = CLASSIC,
 ) -> None:
     """Dessine une fiche a l'origine du peintre; `unit` = pixels par mm."""
+    if look.colored:
+        sheets.draw(
+            painter, look.design, item.summary, item.dive, item.stats, paper, unit,
+            look.speed, places.find(item.summary.site) if look.map else None,
+        )
+        return
     width, height = sheet.FICHE_SIZES[paper]
     # Une A4 n'a pas besoin de caracteres deux fois plus gros qu'une A6.
     zoom = {"A6": 1.0, "A5R": 1.15, "A5": 1.25, "A4": 1.5}[paper]
@@ -177,7 +190,7 @@ def draw_sheet(
     used = key_height + table_height + len(lines) * line_height + 5.0 * zoom
     blank = BLANK * min(zoom, 1.25)
     chart = min(height * CHART_SHARE, height - MARGIN - blank - used - y)
-    _draw_profile(pen, item, left, y, inner, chart)
+    _draw_profile(pen, item, left, y, inner, chart, look.speed)
     keys = y + chart + 1.0 * zoom
     table = keys + key_height + 1.0 * zoom
 
@@ -238,7 +251,8 @@ def _wrap(
 
 
 def _draw_profile(
-    pen: _Pen, item: PrintableDive, x: float, y: float, w: float, h: float
+    pen: _Pen, item: PrintableDive, x: float, y: float, w: float, h: float,
+    speed: bool = True,
 ) -> None:
     """Profondeur en trait plein, temperature en tirets, vitesse au-dessous."""
     zoom = pen.zoom
@@ -256,7 +270,7 @@ def _draw_profile(
     gutter = 9.0 * zoom
     left, right = x + gutter, x + w - (gutter if temps else 1.0)
     # Sur une courbe deja rognee par de longues notes, la vitesse disparait.
-    strip = SPEED_HEIGHT * zoom if h >= 36.0 * zoom else 0.0
+    strip = SPEED_HEIGHT * zoom if speed and h >= 36.0 * zoom else 0.0
     top, bottom = y + 1.5 * zoom, y + h - 4.5 * zoom - strip
     start, end = samples[0].time, max(samples[-1].time, samples[0].time + 1)
     deepest = max(samples, key=lambda s: s.depth)
@@ -398,6 +412,7 @@ def draw_page(
     fiche: str,
     paper: str,
     unit: float,
+    look: sheet.Look = CLASSIC,
 ) -> None:
     """Dispose les fiches d'une feuille, avec un filet pour les decouper."""
     width, height = sheet.FICHE_SIZES[fiche]
@@ -407,7 +422,7 @@ def draw_page(
         painter.translate(
             (index % columns) * width * unit, (index // columns) * height * unit
         )
-        draw_sheet(painter, item, fiche, unit)
+        draw_sheet(painter, item, fiche, unit, look)
         if paper != fiche:
             pen = _Pen(painter, unit, 1.0)
             pen.line_style(0.1, QtCore.Qt.PenStyle.DotLine)
@@ -425,7 +440,8 @@ def pages(
 
 
 def render_image(
-    items: Sequence[PrintableDive], fiche: str, paper: str, dpi: int = PREVIEW_DPI
+    items: Sequence[PrintableDive], fiche: str, paper: str, dpi: int = PREVIEW_DPI,
+    look: sheet.Look = CLASSIC,
 ) -> QtGui.QImage:
     """Une feuille en image, pour l'apercu."""
     width, height = sheet.PAPER_SIZES[paper]
@@ -437,7 +453,7 @@ def render_image(
     )
     image.fill(QtCore.Qt.GlobalColor.white)
     painter = QtGui.QPainter(image)
-    draw_page(painter, items, fiche, paper, unit)
+    draw_page(painter, items, fiche, paper, unit, look)
     painter.end()
     return image
 
@@ -451,12 +467,15 @@ def orientation(fiche: str, paper: str) -> QtGui.QPageLayout.Orientation:
     return QtGui.QPageLayout.Orientation.Portrait
 
 
-def configure(printer: QtPrintSupport.QPrinter, fiche: str, paper: str) -> None:
-    """Regle format, orientation et noir et blanc."""
+def configure(
+    printer: QtPrintSupport.QPrinter, fiche: str, paper: str, look: sheet.Look = CLASSIC
+) -> None:
+    """Regle format, orientation et couleur."""
     printer.setPageSize(QtGui.QPageSize(PAGE_IDS[paper]))
     printer.setPageOrientation(orientation(fiche, paper))
     printer.setFullPage(True)
-    printer.setColorMode(QtPrintSupport.QPrinter.ColorMode.GrayScale)
+    modes = QtPrintSupport.QPrinter.ColorMode
+    printer.setColorMode(modes.Color if look.colored else modes.GrayScale)
 
 
 def supports(info: QtPrintSupport.QPrinterInfo, paper: str) -> bool:
@@ -482,6 +501,7 @@ def print_sheets(
     items: Sequence[PrintableDive],
     fiche: str,
     paper: str,
+    look: sheet.Look = CLASSIC,
 ) -> bool:
     """Imprime toutes les feuilles. Rend faux si la sortie refuse de s'ouvrir.
 
@@ -502,7 +522,7 @@ def print_sheets(
         for index, group in enumerate(pages(items, fiche, paper)):
             if index and not device.newPage():
                 return False
-            draw_page(painter, group, fiche, paper, unit)
+            draw_page(painter, group, fiche, paper, unit, look)
     finally:
         ended = painter.end()
     return ended
@@ -523,7 +543,24 @@ class PrintDialog(QtWidgets.QDialog):
         self.page = 0
         self.done_message = ""
         self.setWindowTitle(T("Imprimer"))
-        self.resize(560, 760)
+        self.resize(820, 800)
+
+        self.design_combo = QtWidgets.QComboBox()
+        names = {"classique": T("Classique (noir et blanc)"), **sheets.labels()}
+        for name in sheet.DESIGNS:
+            self.design_combo.addItem(names[name], name)
+        self.design_combo.setCurrentIndex(
+            self.design_combo.findData(sheet.design_name(settings.print_design))
+        )
+        self.speed_check = QtWidgets.QCheckBox(T("Vitesse de remontée"))
+        self.speed_check.setChecked(settings.print_speed)
+        self.map_check = QtWidgets.QCheckBox(T("Carte du site"))
+        self.map_check.setChecked(settings.print_map)
+        self.has_places = any(places.find(item.summary.site) for item in items)
+        self._update_map_check()
+        self.design_combo.currentIndexChanged.connect(self._on_design_changed)
+        self.speed_check.toggled.connect(lambda: self.refresh())
+        self.map_check.toggled.connect(lambda: self.refresh())
 
         self.fiche_combo = QtWidgets.QComboBox()
         for name in sheet.FICHE_SIZES:
@@ -548,8 +585,14 @@ class PrintDialog(QtWidgets.QDialog):
         top.addWidget(QtWidgets.QLabel(T("Feuille")))
         top.addWidget(self.paper_combo)
         top.addStretch(1)
+        options = QtWidgets.QHBoxLayout()
+        options.addWidget(QtWidgets.QLabel(T("Design")))
+        options.addWidget(self.design_combo)
+        options.addWidget(self.speed_check)
+        options.addWidget(self.map_check)
+        options.addStretch(1)
         for widget in (self.previous_button, self.page_label, self.next_button):
-            top.addWidget(widget)
+            options.addWidget(widget)
 
         self.preview = QtWidgets.QLabel()
         self.preview.setAlignment(Align.AlignCenter)
@@ -575,6 +618,7 @@ class PrintDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(10)
+        layout.addLayout(options)
         layout.addLayout(top)
         layout.addWidget(self.preview, stretch=1)
         layout.addLayout(bottom)
@@ -587,6 +631,30 @@ class PrintDialog(QtWidgets.QDialog):
     @property
     def paper(self) -> str:
         return self.paper_combo.currentData()
+
+    @property
+    def look(self) -> sheet.Look:
+        return sheet.Look(
+            self.design_combo.currentData(),
+            self.speed_check.isChecked(),
+            self.map_check.isChecked(),
+        )
+
+    def _update_map_check(self) -> None:
+        """La carte demande un design en couleur et un site dont on a la position."""
+        colored = self.design_combo.currentData() != "classique"
+        self.map_check.setEnabled(colored and self.has_places)
+        if not colored:
+            reason = T("La fiche classique n'a pas de carte.")
+        elif not self.has_places:
+            reason = T("La position de ce site n'est pas encore connue.")
+        else:
+            reason = T("Un globe et les alentours du site, sur une dizaine de kilomètres.")
+        self.map_check.setToolTip(reason)
+
+    def _on_design_changed(self) -> None:
+        self._update_map_check()
+        self.refresh()
 
     def _fill_papers(self, wanted: str) -> None:
         """Feuilles qui conviennent a la fiche choisie."""
@@ -615,9 +683,14 @@ class PrintDialog(QtWidgets.QDialog):
     def refresh(self) -> None:
         """Redessine la fiche courante au format choisi."""
         groups = pages(self.items, self.fiche, self.paper)
-        self._pixmap = QtGui.QPixmap.fromImage(
-            render_image(groups[self.page], self.fiche, self.paper)
-        )
+        # Une carte a l'aquarelle demande un instant.
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            self._pixmap = QtGui.QPixmap.fromImage(
+                render_image(groups[self.page], self.fiche, self.paper, look=self.look)
+            )
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
         self.page_count = len(groups)
         for widget in (self.previous_button, self.page_label, self.next_button):
             widget.setVisible(self.page_count > 1)
@@ -659,7 +732,7 @@ class PrintDialog(QtWidgets.QDialog):
             )
             return
         printer = QtPrintSupport.QPrinter(QtPrintSupport.QPrinter.PrinterMode.HighResolution)
-        configure(printer, self.fiche, self.paper)
+        configure(printer, self.fiche, self.paper, self.look)
         printer.setDocName(f"Thermocline - {sheet.title(self.items[0].summary)}")
         dialog = QtPrintSupport.QPrintDialog(printer, self)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
@@ -676,9 +749,10 @@ class PrintDialog(QtWidgets.QDialog):
             self.paper_combo.setCurrentIndex(self.paper_combo.findData("A4"))
         # Changer d'imprimante dans la boite du systeme ramene son format par
         # defaut: on redemande le notre.
-        configure(printer, self.fiche, self.paper)
+        configure(printer, self.fiche, self.paper, self.look)
         self._finish(
-            print_sheets(printer, self.items, self.fiche, self.paper), T("Envoyé à l'imprimante.")
+            print_sheets(printer, self.items, self.fiche, self.paper, self.look),
+            T("Envoyé à l'imprimante.")
         )
 
     def save_pdf(self) -> None:
@@ -691,7 +765,7 @@ class PrintDialog(QtWidgets.QDialog):
         )
         if path:
             self._finish(
-                write_pdf(path, self.items, self.fiche, self.paper),
+                write_pdf(path, self.items, self.fiche, self.paper, self.look),
                 T("Fiche enregistrée dans {path}").format(path=path),
             )
 
@@ -709,7 +783,8 @@ class PrintDialog(QtWidgets.QDialog):
 
 
 def write_pdf(
-    path: str, items: Sequence[PrintableDive], fiche: str, paper: str
+    path: str, items: Sequence[PrintableDive], fiche: str, paper: str,
+    look: sheet.Look = CLASSIC,
 ) -> bool:
     """Ecrit les fiches dans un PDF au format exact."""
     writer = QtGui.QPdfWriter(path)
@@ -718,4 +793,4 @@ def write_pdf(
     writer.setPageOrientation(orientation(fiche, paper))
     writer.setPageMargins(QtCore.QMarginsF(0, 0, 0, 0))
     writer.setCreator("Thermocline")
-    return print_sheets(writer, items, fiche, paper)
+    return print_sheets(writer, items, fiche, paper, look)

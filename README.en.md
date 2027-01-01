@@ -250,11 +250,15 @@ toolbar restores it, after which "Re-read everything" brings it back.
 - **Export profile**: every computed series of the displayed dive — depth,
   temperature, gas, rate, ppO2, CNS, OTU, EAD, pressure, ceiling,
   supersaturation.
-- **Print** (`Ctrl+P`, or right-click a dive): a black-on-white sheet, with no
-  filled areas to save ink, showing the key figures and the depth and
-  temperature curves, the ascent rate, plus a blank area for a stamp. Small A5 (13.2 × 19 cm)
+- **Print** (`Ctrl+P`, or right-click a dive): six colour designs
+  (Watercolour, Lagoon, Abyss, Retro, Tide, Big blue) or a classic black-on-white
+  sheet, with no filled areas to save ink. All show the key figures, the profile,
+  the temperature, the ascent rate (optional), plus a blank area for a stamp. Small A5 (13.2 × 19 cm)
   by default, A6, A5 and A4 available, on paper or as a PDF. One A4 page holds
-  two A5 sheets, small or not, or four A6 sheets.
+  two A5 sheets, small or not, or four A6 sheets. Colour sheets gain a globe and a
+  map of the surroundings when the position of the site is known. Until it can be
+  picked in the application:
+  `python tools/fetch_place.py "Site name" latitude longitude`.
 - **Number**: set your own dive number in the Logbook tab and the next dives
   carry on from it. Dives marked as training
   (pit, pool…) do not count and get a decimal (6.1). Or right-click a
@@ -396,12 +400,16 @@ thermocline/
   config.py          preferences, portable mode, diagnostics
   i18n.py            translation machinery
   translations.py    French → English catalogue
+  places.py          site positions and map data
+  sheet.py           contents and formats of the printed sheet
   dates.py           dates spelled out, without relying on the locale
   importer.py        import orchestration
   cli.py             command line
   ui/                PyQt6 + pyqtgraph interface
+  ui/sheets/         colour sheet designs, globe and map
 tools/
   build.py           executable build
+  fetch_place.py     position and map data of a site
   make_icon.py       icon drawing
   screenshots.py     the screenshots in this README
 ```
@@ -415,6 +423,10 @@ tools/
 [libdivecomputer](https://libdivecomputer.org/), published under **LGPL 2.1**.
 This work derives from them, so the project is distributed under the
 [same licence](LICENSE).
+
+Printed maps: land from [Natural Earth](https://www.naturalearthdata.com/) (public
+domain), surroundings © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors (ODbL).
 
 Thanks to Jef Driesen and the libdivecomputer contributors, without whose
 reverse-engineering none of this would be readable.

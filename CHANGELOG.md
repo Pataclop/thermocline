@@ -6,10 +6,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Français
 
-- **Impression d'une plongée** (`Ctrl+P`) : fiche en noir sur blanc avec les
+- **Impression d'une plongée** (`Ctrl+P`) : six designs en couleur (Aquarelle, Lagon,
+  Abysses, Rétro, Marée, Grand bleu) et une fiche classique en noir sur blanc, avec les
   valeurs importantes et les courbes de profondeur, de température et de vitesse de remontée. A5 réduit
   (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en PDF, plusieurs fiches par feuille
   si on veut, avec une place libre pour le tampon.
+- Sur les fiches en couleur, la courbe de profondeur prend la couleur de la
+  température, et un **globe** et une **carte** des alentours s'ajoutent quand la
+  position du site est connue. Vitesse de remontée et carte se décochent.
 - **Numéro de plongée** personnel, facultatif, affiché et imprimé.
 - **Joindre** des enregistrements coupés par une remontée en surface en une
   seule plongée, par clic droit ; réversible.
@@ -20,10 +24,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### English
 
-- **Print a dive** (`Ctrl+P`): a black-on-white sheet with the key figures and
+- **Print a dive** (`Ctrl+P`): six colour designs (Watercolour, Lagoon, Abyss, Retro,
+  Tide, Big blue) and a classic black-on-white sheet, with the key figures and
   the depth, temperature and ascent rate curves. Small A5
   (13.2 × 19 cm) by default, A6, A5 and A4 available, on paper
   or as a PDF, several sheets per page if wanted, with room for a stamp.
+- On colour sheets the depth curve is tinted by temperature, and a **globe** and a
+  **map** of the surroundings appear when the position of the site is known. Ascent
+  rate and map can be switched off.
 - Optional personal **dive number**, shown and printed.
 - **Join** recordings split by a trip to the surface into a single dive, by
   right-click; reversible.

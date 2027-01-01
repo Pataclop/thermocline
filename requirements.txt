@@ -5,3 +5,5 @@ pyqtgraph>=0.13
 pyserial>=3.5
 # Calculs numeriques (requis par pyqtgraph)
 numpy>=1.24
+# Contours des cartes imprimees
+shapely>=2.0

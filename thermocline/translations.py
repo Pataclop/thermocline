@@ -1170,6 +1170,30 @@ EN: dict[str, str] = {
     "port série": "serial port",
     "Champ": "Field",
     "Valeur": "Value",
+    # -- fiches imprimees --------------------------------------------------
+    "Design": "Design",
+    "Classique (noir et blanc)": "Classic (black and white)",
+    "Aquarelle": "Watercolour",
+    "Lagon": "Lagoon",
+    "Abysses": "Abyss",
+    "Rétro": "Retro",
+    "Marée": "Tide",
+    "Grand bleu": "Big blue",
+    "Carte du site": "Site map",
+    "La fiche classique n'a pas de carte.": "The classic sheet has no map.",
+    "La position de ce site n'est pas encore connue.": (
+        "The position of this site is not known yet."
+    ),
+    "Un globe et les alentours du site, sur une dizaine de kilomètres.": (
+        "A globe and the surroundings of the site, about ten kilometres across."
+    ),
+    "Avec {buddy}": "With {buddy}",
+    "N° {number}": "No. {number}",
+    "Temps par profondeur": "Time by depth",
+    "Vitesse de remontée": "Ascent rate",
+    "vitesse de remontée": "ascent rate",
+    "E": "E",
+    "O": "W",
     # -- modes de plongee ---------------------------------------------------
     "Air": "Air",
     "Profondimètre": "Gauge",

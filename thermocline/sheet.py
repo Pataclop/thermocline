@@ -7,6 +7,7 @@ sur une petite page et comment graduer les axes.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from .analytics import DiveStats, pretty_duration
 from .i18n import T
@@ -29,6 +30,31 @@ FICHE_SIZES: dict[str, tuple[float, float]] = {
     "A4": PAPER_SIZES["A4"],
 }
 DEFAULT_FICHE = "A5R"
+
+
+#: Designs de fiche: le classique en noir et blanc, puis ceux de `ui/sheets`.
+DESIGNS = ("classique", "aquarelle", "lagon", "abysses", "retro", "maree", "grandbleu")
+DEFAULT_DESIGN = "aquarelle"
+
+
+@dataclass(frozen=True)
+class Look:
+    """Apparence choisie dans la boite d'impression."""
+
+    design: str = "classique"
+    speed: bool = True
+    """Vitesse de remontee sous le profil."""
+    map: bool = True
+    """Globe et carte, quand la position du site est connue."""
+
+    @property
+    def colored(self) -> bool:
+        return self.design != "classique"
+
+
+def design_name(name: str) -> str:
+    """Design demande, ou celui par defaut si le reglage est inconnu."""
+    return name if name in DESIGNS else DEFAULT_DESIGN
 
 
 def fiche_name(name: str) -> str:
