@@ -18,6 +18,7 @@ from ..storage import Database, DiveSummary, ImportResult, TankSource
 from ..transport import list_serial_ports
 from . import theme
 from .dialogs import CsvImportDialog, HiddenDivesDialog
+from .place_dialog import PlaceDialog
 from .plots import (
     SPEED_HISTOGRAM_TOOLTIP,
     TEMP_DEPTH_TOOLTIP,
@@ -825,6 +826,15 @@ class MainWindow(QtWidgets.QMainWindow):
             "« automatique », c'est le numéro qui suit la plongée précédente.")
         )
         self.site_edit = QtWidgets.QLineEdit()
+        self.place_button = QtWidgets.QPushButton(T("Carte…"))
+        self.place_button.setToolTip(
+            T("Place le site sur une carte, pour l'imprimer sur la fiche. "
+              "Demande une connexion à Internet.")
+        )
+        self.place_button.clicked.connect(self.place_current_site)
+        site_row = QtWidgets.QHBoxLayout()
+        site_row.addWidget(self.site_edit, stretch=1)
+        site_row.addWidget(self.place_button)
         self.training_check = QtWidgets.QCheckBox(
             T("Entraînement : ne pas compter comme une plongée")
         )
@@ -838,6 +848,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.rating_spin = QtWidgets.QSpinBox()
         self.rating_spin.setRange(0, 5)
         self.rating_spin.setSuffix(" / 5")
+        self.rating_spin.setSpecialValueText(T("non renseignée"))
+        self.rating_spin.setToolTip(T("De 1 à 5, ou rien si vous ne notez pas la plongée."))
         self.notes_edit = QtWidgets.QTextEdit()
         self.notes_edit.setMinimumHeight(160)
 
@@ -853,7 +865,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.end_spin.setSuffix(T(" bar"))
 
         form.addRow(T("Numéro"), self.number_spin)
-        form.addRow(T("Site"), self.site_edit)
+        form.addRow(T("Site"), site_row)
         form.addRow("", self.training_check)
         form.addRow(T("Binôme"), self.buddy_edit)
         form.addRow(T("Note"), self.rating_spin)
@@ -1638,6 +1650,27 @@ class MainWindow(QtWidgets.QMainWindow):
         if re.search(r"\b(fosse|piscine|pool)\b", site, re.IGNORECASE):
             self.training_check.setChecked(True)
 
+    def place_current_site(self) -> None:
+        """Ouvre la carte pour la plongee affichee, puis enregistre la fiche."""
+        if self.current is None:
+            return
+        dialog = PlaceDialog(self.site_edit.text().strip(), self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        self.site_edit.setText(dialog.site)
+        self.save_annotations()
+        self.status.showMessage(T("Lieu enregistré : {site}").format(site=dialog.site), 6000)
+
+    def _locate(self, summary: DiveSummary, parent: QtWidgets.QWidget) -> bool:
+        """Place le site d'une plongee depuis l'apercu avant impression."""
+        dialog = PlaceDialog(summary.site, parent)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return False
+        if dialog.site != summary.site:
+            self.db.update_annotations(summary.uid, site=dialog.site)
+            summary.site = dialog.site
+        return True
+
     def save_annotations(self) -> None:
         if self.current is None:
             return
@@ -1964,8 +1997,12 @@ class MainWindow(QtWidgets.QMainWindow):
                 self, T("Imprimer"), T("Sélectionnez d'abord une plongée.")
             )
             return
-        dialog = PrintDialog(items, self.settings, self)
-        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+        sites = [item.summary.site for item in items]
+        dialog = PrintDialog(items, self.settings, self, locate=self._locate)
+        accepted = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+        if sites != [item.summary.site for item in items]:
+            self.reload(select_uid=self.current.uid if self.current else None)
+        if accepted:
             self.settings.print_format = dialog.fiche
             self.settings.print_paper = dialog.paper
             self.settings.print_design = dialog.look.design

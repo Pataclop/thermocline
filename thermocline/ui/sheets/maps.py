@@ -6,7 +6,6 @@ donne ses couleurs dans un `Style`; `paint` demande un rendu a l'aquarelle.
 
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import random
@@ -22,7 +21,7 @@ from shapely.geometry import Point as Spot
 from shapely.ops import linemerge, polygonize, unary_union
 
 from ...i18n import T
-from ...places import REACH_KM, zone_path
+from ...places import REACH_KM, on_land, outlines, zone_path
 from .canvas import CENTER, LEFT, RIGHT, Canvas, Data, Point, color, mix
 from .mapstyle import Style
 
@@ -30,8 +29,6 @@ WIDE_KM = 10.0
 """Largeur de la carte zoomee."""
 CREDIT = "© OpenStreetMap"
 """Mention imposee par la licence des donnees (ODbL)."""
-LAND = Path(__file__).resolve().parents[2] / "resources" / "land.json.gz"
-"""Terres emergees de Natural Earth (domaine public), au dixieme de degre pres."""
 
 
 # -- donnees ---------------------------------------------------------------
@@ -41,7 +38,7 @@ LAND = Path(__file__).resolve().parents[2] / "resources" / "land.json.gz"
 def continents() -> list[list[Point]]:
     """Contours exterieurs, en (longitude, latitude), sans arete de plus de 2 degres."""
     rings = []
-    for outline in json.loads(gzip.decompress(LAND.read_bytes())):
+    for outline in outlines():
         ring: list[Point] = []
         for (x0, y0), (x1, y1) in zip(outline, outline[1:]):
             steps = max(math.ceil(max(abs(x1 - x0), abs(y1 - y0)) / 2), 1)
@@ -114,6 +111,9 @@ def _read_zone(source: Path, _changed: int, lat: float, lon: float) -> Zone:
                 names.append((tags["name"], tags["place"], middle.x, middle.y))
 
     land = shore_to_land(coast, frame)
+    if not coast and not on_land(lat, lon):
+        # Aucune cote en vue: au large, tout est mer.
+        land = Polygon()
     lakes = unary_union([w for w in water if w.area > .004]).intersection(frame)
     woods = unary_union([w for w in wood if w.area > .01]).intersection(land)
     return Zone(land.simplify(.008), lakes.simplify(.008),

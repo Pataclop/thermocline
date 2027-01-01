@@ -6,7 +6,7 @@
 
 **Carnet de plongée local pour les ordinateurs Mares.**
 Branchez le câble, importez, analysez. Aucun compte, aucun service en ligne :
-tout reste sur votre machine.
+votre carnet reste sur votre machine.
 
 [**English version →**](README.en.md)
 
@@ -265,8 +265,12 @@ plongées de l'ancien propriétaire. La plongée reste dans l'appareil : le bout
   A5 réduit (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en
   PDF. Une feuille A4 reçoit deux fiches A5, réduites ou non, ou quatre fiches A6.
   Un globe et une carte des alentours s'ajoutent aux fiches en couleur quand la
-  position du site est connue. En attendant de la choisir dans l'application :
-  `python tools/fetch_place.py "Nom du site" latitude longitude`.
+  position du site est connue.
+- **Placer un site** : le bouton « Carte… » de l'onglet Carnet, ou « Placer le
+  site… » dans l'aperçu avant impression, ouvre une carte OpenStreetMap. Un clic
+  place le site, pour toutes ses plongées. C'est le seul moment où l'application
+  va sur Internet : elle demande la carte affichée, puis les alentours du point
+  choisi, et n'envoie ni le nom du site ni rien du carnet.
 - **Numéroter** : votre propre numéro de plongée se saisit dans l'onglet Carnet ;
   les suivantes continuent à partir de lui. Les plongées marquées
   « Entraînement » (fosse, piscine…) ne comptent pas et prennent une décimale (6.1). Un clic droit sur une sélection permet aussi de la
@@ -418,7 +422,6 @@ thermocline/
   ui/sheets/         designs des fiches en couleur, globe et carte
 tools/
   build.py           fabrication de l'exécutable
-  fetch_place.py     position et fond de carte d'un site
   make_icon.py       dessin de l'icône
   screenshots.py     captures d'écran de ce README
 ```

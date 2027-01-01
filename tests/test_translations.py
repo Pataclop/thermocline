@@ -30,7 +30,7 @@ INDIRECT = {
 SAME_IN_BOTH = {
     " bar", "L/min", "ppO2", "ppO2 (bar)", "CNS", "CNS (%)", "CNS (%) · OTU",
     "OTU", "M-value", "Trimix", "Nitrox", "Air", "Python", "Version",
-    "Thermocline", "Mode", "Design", "E", "Actions", "Record", "Diagnostic", "Interface",
+    "Thermocline", "Mode", "Design", "Position", "E", "Actions", "Record", "Diagnostic", "Interface",
     "Temperature (°C)", "Température (°C)", "Port  ",
     "Date", "Max", "Temp.", "Site", "Export", "Temp", "Modes                ",
     "    Mares {name}{air}", "  Site                  {site}",

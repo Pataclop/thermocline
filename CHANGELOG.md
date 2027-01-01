@@ -14,6 +14,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - Sur les fiches en couleur, la courbe de profondeur prend la couleur de la
   température, et un **globe** et une **carte** des alentours s'ajoutent quand la
   position du site est connue. Vitesse de remontée et carte se décochent.
+- **Placer un site sur une carte** OpenStreetMap, d'un clic, depuis le carnet ou
+  l'aperçu avant impression.
+- La note d'une plongée va de 1 à 5, ou reste « non renseignée ».
 - **Numéro de plongée** personnel, facultatif, affiché et imprimé.
 - **Joindre** des enregistrements coupés par une remontée en surface en une
   seule plongée, par clic droit ; réversible.
@@ -32,6 +35,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - On colour sheets the depth curve is tinted by temperature, and a **globe** and a
   **map** of the surroundings appear when the position of the site is known. Ascent
   rate and map can be switched off.
+- **Place a site on a map** (OpenStreetMap) with one click, from the logbook or the
+  print preview.
+- A dive is rated from 1 to 5, or left "not rated".
 - Optional personal **dive number**, shown and printed.
 - **Join** recordings split by a trip to the surface into a single dive, by
   right-click; reversible.

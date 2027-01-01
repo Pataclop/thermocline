@@ -536,9 +536,11 @@ class PrintDialog(QtWidgets.QDialog):
         items: list[PrintableDive],
         settings: config.Settings,
         parent: QtWidgets.QWidget | None = None,
+        locate: Callable[[DiveSummary, QtWidgets.QWidget], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self.items = items
+        self.locate = locate
         self.settings = settings
         self.page = 0
         self.done_message = ""
@@ -556,7 +558,9 @@ class PrintDialog(QtWidgets.QDialog):
         self.speed_check.setChecked(settings.print_speed)
         self.map_check = QtWidgets.QCheckBox(T("Carte du site"))
         self.map_check.setChecked(settings.print_map)
-        self.has_places = any(places.find(item.summary.site) for item in items)
+        self.place_button = QtWidgets.QPushButton(T("Placer le site…"))
+        self.place_button.setAutoDefault(False)
+        self.place_button.clicked.connect(self._place_site)
         self._update_map_check()
         self.design_combo.currentIndexChanged.connect(self._on_design_changed)
         self.speed_check.toggled.connect(lambda: self.refresh())
@@ -584,6 +588,7 @@ class PrintDialog(QtWidgets.QDialog):
         top.addWidget(self.fiche_combo)
         top.addWidget(QtWidgets.QLabel(T("Feuille")))
         top.addWidget(self.paper_combo)
+        top.addWidget(self.place_button)
         top.addStretch(1)
         options = QtWidgets.QHBoxLayout()
         options.addWidget(QtWidgets.QLabel(T("Design")))
@@ -643,6 +648,7 @@ class PrintDialog(QtWidgets.QDialog):
     def _update_map_check(self) -> None:
         """La carte demande un design en couleur et un site dont on a la position."""
         colored = self.design_combo.currentData() != "classique"
+        self.has_places = any(places.find(item.summary.site) for item in self.items)
         self.map_check.setEnabled(colored and self.has_places)
         if not colored:
             reason = T("La fiche classique n'a pas de carte.")
@@ -651,6 +657,20 @@ class PrintDialog(QtWidgets.QDialog):
         else:
             reason = T("Un globe et les alentours du site, sur une dizaine de kilomètres.")
         self.map_check.setToolTip(reason)
+
+    def _unplaced(self, group: Sequence[PrintableDive]) -> PrintableDive | None:
+        """Premiere plongee de la feuille dont le site n'est pas encore sur la carte."""
+        if self.locate is None or not self.look.colored:
+            return None
+        return next((i for i in group if not places.find(i.summary.site)), None)
+
+    def _place_site(self) -> None:
+        group = pages(self.items, self.fiche, self.paper)[self.page]
+        item = self._unplaced(group)
+        if item is not None and self.locate(item.summary, self):
+            self._update_map_check()
+            self.map_check.setChecked(True)
+            self.refresh()
 
     def _on_design_changed(self) -> None:
         self._update_map_check()
@@ -692,6 +712,12 @@ class PrintDialog(QtWidgets.QDialog):
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
         self.page_count = len(groups)
+        missing = self._unplaced(groups[self.page])
+        self.place_button.setVisible(missing is not None)
+        if missing is not None:
+            self.place_button.setToolTip(
+                T("Montrer sur une carte où était « {site} »").format(
+                    site=sheet.title(missing.summary)))
         for widget in (self.previous_button, self.page_label, self.next_button):
             widget.setVisible(self.page_count > 1)
         self.page_label.setText(f"{self.page + 1} / {self.page_count}")

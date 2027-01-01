@@ -271,6 +271,22 @@ class PrintingTests(unittest.TestCase):
             dialog.speed_check.setChecked(False)
             self.assertEqual(dialog.look, sheet.Look("classique", speed=False))
 
+    def test_a_site_can_be_placed_from_the_preview(self) -> None:
+        def locate(summary: DiveSummary, _parent: object) -> bool:
+            summary.site = "Nouveau site"
+            places.save_zone(43.01, 5.0, b'{"elements": []}')
+            places.remember(summary.site, 43.01, 5.0)
+            return True
+
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.dict(os.environ, {"THERMOCLINE_HOME": home}):
+            dialog = printing.PrintDialog(
+                self.items()[:1], config.Settings(), locate=locate)
+            self.assertFalse(dialog.place_button.isHidden())
+            dialog.place_button.click()
+            self.assertTrue(dialog.place_button.isHidden())
+            self.assertTrue(dialog.map_check.isEnabled())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1188,6 +1188,46 @@ EN: dict[str, str] = {
         "A globe and the surroundings of the site, about ten kilometres across."
     ),
     "Avec {buddy}": "With {buddy}",
+    # -- choix du lieu ------------------------------------------------------
+    "non renseignée": "not rated",
+    "De 1 à 5, ou rien si vous ne notez pas la plongée.": (
+        "From 1 to 5, or nothing if you do not rate the dive."
+    ),
+    "Carte…": "Map…",
+    "Place le site sur une carte, pour l'imprimer sur la fiche. Demande une connexion à Internet.": (
+        "Places the site on a map, to print it on the sheet. Needs an Internet connection."
+    ),
+    "Lieu enregistré : {site}": "Place saved: {site}",
+    "Placer le site": "Place the site",
+    "Placer le site…": "Place the site…",
+    "Montrer sur une carte où était « {site} »": "Show on a map where “{site}” was",
+    "Nom du site": "Site name",
+    "Position": "Position",
+    "Latitude et longitude, si vous les connaissez déjà.": (
+        "Latitude and longitude, if you already know them."
+    ),
+    "Enregistrer le lieu": "Save the place",
+    "Cliquez sur la carte à l'endroit de la plongée. Molette pour zoomer, glisser pour se déplacer.": (
+        "Click the map where the dive took place. Scroll to zoom, drag to move."
+    ),
+    "Donnez un nom au site pour l'enregistrer.": "Give the site a name to save it.",
+    "Cette position servira à toutes les plongées de ce site.": (
+        "This position will be used for every dive at this site."
+    ),
+    "La carte ne se charge pas : vérifiez la connexion à Internet.": (
+        "The map is not loading: check the Internet connection."
+    ),
+    "Téléchargement des alentours…": "Downloading the surroundings…",
+    "Téléchargement des alentours… {size:.1f} Mo": (
+        "Downloading the surroundings… {size:.1f} MB"
+    ),
+    "la zone est trop lourde": "the area is too large",
+    "Le serveur est occupé, nouvel essai dans un instant…": (
+        "The server is busy, trying again shortly…"
+    ),
+    "Les alentours n'ont pas pu être téléchargés ({problem}). Réessayez dans un moment.": (
+        "The surroundings could not be downloaded ({problem}). Try again in a while."
+    ),
     "N° {number}": "No. {number}",
     "Temps par profondeur": "Time by depth",
     "Vitesse de remontée": "Ascent rate",

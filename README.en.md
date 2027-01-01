@@ -5,7 +5,7 @@
 # Thermocline
 
 **A local dive logbook for Mares dive computers.**
-Plug in the cable, import, analyse. No account, no online service: everything
+Plug in the cable, import, analyse. No account, no online service: your logbook
 stays on your machine.
 
 [**Version française →**](README.md)
@@ -256,9 +256,12 @@ toolbar restores it, after which "Re-read everything" brings it back.
   the temperature, the ascent rate (optional), plus a blank area for a stamp. Small A5 (13.2 × 19 cm)
   by default, A6, A5 and A4 available, on paper or as a PDF. One A4 page holds
   two A5 sheets, small or not, or four A6 sheets. Colour sheets gain a globe and a
-  map of the surroundings when the position of the site is known. Until it can be
-  picked in the application:
-  `python tools/fetch_place.py "Site name" latitude longitude`.
+  map of the surroundings when the position of the site is known.
+- **Place a site**: the "Map…" button of the Logbook tab, or "Place the site…" in
+  the print preview, opens an OpenStreetMap map. One click places the site, for all
+  its dives. This is the only time the application goes online: it requests the map
+  on screen, then the surroundings of the chosen point, and sends neither the site
+  name nor anything from the logbook.
 - **Number**: set your own dive number in the Logbook tab and the next dives
   carry on from it. Dives marked as training
   (pit, pool…) do not count and get a decimal (6.1). Or right-click a
@@ -409,7 +412,6 @@ thermocline/
   ui/sheets/         colour sheet designs, globe and map
 tools/
   build.py           executable build
-  fetch_place.py     position and map data of a site
   make_icon.py       icon drawing
   screenshots.py     the screenshots in this README
 ```
