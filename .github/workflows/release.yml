@@ -28,7 +28,7 @@ jobs:
           # Les images macOS récentes tournent sur Apple Silicon; l'image
           # « intel » couvre les Mac d'avant 2020, qui ne peuvent pas exécuter
           # un binaire ARM (Rosetta traduit dans l'autre sens).
-          - os: macos-14
+          - os: macos-latest
             label: macOS (Apple Silicon)
           - os: macos-15-intel
             label: macOS (Intel)
