@@ -1202,6 +1202,7 @@ EN: dict[str, str] = {
     "Placer le site…": "Place the site…",
     "Montrer sur une carte où était « {site} »": "Show on a map where “{site}” was",
     "Nom du site": "Site name",
+    "Pas encore placé sur la carte": "Not placed on the map yet",
     "Position": "Position",
     "Latitude et longitude, si vous les connaissez déjà.": (
         "Latitude and longitude, if you already know them."

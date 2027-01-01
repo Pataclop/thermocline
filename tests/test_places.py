@@ -28,6 +28,12 @@ class PositionTests(unittest.TestCase):
         for text in ("", "43", "43 12 5", "Marseille 43 5", "91, 5", "43, 190", "5 E 43 N"):
             self.assertIsNone(places.parse_position(text), text)
 
+    def test_positions_are_written_as_they_are_read(self) -> None:
+        i18n.set_language("fr")
+        text = places.coordinates(-20.5, -55.25)
+        self.assertEqual(text, "20.5000° S, 55.2500° O")
+        self.assertEqual(places.parse_position(text), (-20.5, -55.25))
+
     def test_open_sea_is_not_land(self) -> None:
         self.assertTrue(places.on_land(46.0, 2.0))
         self.assertFalse(places.on_land(42.0, 5.0))
@@ -198,6 +204,29 @@ class PlaceDialogTests(PositionTests):
         QtTest.QTest.qWait(150)
         self.assertIsNone(places.position("Sec"))
         self.assertEqual(dialog.result(), QtWidgets.QDialog.DialogCode.Rejected)
+
+    def test_the_logbook_shows_the_position_with_the_name(self) -> None:
+        from thermocline import config
+        from thermocline.importer import import_dives
+        from thermocline.simulator import SimulatedDevice
+        from thermocline.storage import Database
+        from thermocline.ui.main_window import MainWindow
+
+        base = Database(places.folder().parent / "essai.sqlite")
+        import_dives(base, SimulatedDevice(model="Quad"))
+        window = MainWindow(base, settings=config.Settings())
+        self.addCleanup(window.close)
+        window.site_edit.setText("Sec")
+        self.assertEqual(window.position_label.text(), "Pas encore placé sur la carte")
+
+        def choose(dialog: place_dialog.PlaceDialog) -> QtWidgets.QDialog.DialogCode:
+            places.remember(dialog.site, 43.211, 5.387)
+            return QtWidgets.QDialog.DialogCode.Accepted
+
+        with mock.patch.object(place_dialog.PlaceDialog, "exec", choose):
+            window.place_button.click()
+        self.assertEqual(window.current.site, "Sec")
+        self.assertEqual(window.position_label.text(), "43.2110° N, 5.3870° E")
 
 
 if __name__ == "__main__":

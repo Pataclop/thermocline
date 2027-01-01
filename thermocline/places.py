@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import config
+from .i18n import T
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +80,12 @@ def remember(site: str, lat: float, lon: float) -> None:
 def position(site: str) -> tuple[float, float] | None:
     """Position d'un site, que son fond de carte soit la ou non."""
     return positions().get(_key(site)) if site.strip() else None
+
+
+def coordinates(lat: float, lon: float, digits: int = 4) -> str:
+    """`43.2110° N, 5.3870° E`."""
+    north, east = "N" if lat >= 0 else "S", T("E") if lon >= 0 else T("O")
+    return f"{abs(lat):.{digits}f}° {north}, {abs(lon):.{digits}f}° {east}"
 
 
 _NUMBER = re.compile(r"([-+]?\d+(?:[.,]\d+)?)\s*°?\s*([NSEWO])?", re.IGNORECASE)

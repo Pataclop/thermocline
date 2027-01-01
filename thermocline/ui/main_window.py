@@ -9,7 +9,7 @@ import re
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from .. import __version__, analytics, config, dates, sheet
+from .. import __version__, analytics, config, dates, places, sheet
 from ..analytics import LIMITS, DiveStats, Overview, pretty_duration
 from ..csv_import import CsvFormatError, annotate_known, import_rows, parse_csv_file
 from ..i18n import T, count_label
@@ -844,6 +844,12 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self.training_check.toggled.connect(self.number_spin.setDisabled)
         self.site_edit.textEdited.connect(self._suggest_training)
+        self.position_label = QtWidgets.QLabel()
+        self.position_label.setObjectName("subtitle")
+        self.position_label.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.site_edit.textChanged.connect(self._show_position)
         self.buddy_edit = QtWidgets.QLineEdit()
         self.rating_spin = QtWidgets.QSpinBox()
         self.rating_spin.setRange(0, 5)
@@ -866,6 +872,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         form.addRow(T("Numéro"), self.number_spin)
         form.addRow(T("Site"), site_row)
+        form.addRow("", self.position_label)
         form.addRow("", self.training_check)
         form.addRow(T("Binôme"), self.buddy_edit)
         form.addRow(T("Note"), self.rating_spin)
@@ -1030,6 +1037,8 @@ class MainWindow(QtWidgets.QMainWindow):
         subtitle = (
             T("{long_datetime} · {label} · {water} · un point toutes les {sample_interval} s").format(long_datetime=dates.long_datetime(summary.started_at), label=dive.mode.label, water=T('eau douce') if dive.salinity == 'fresh' else T('eau de mer'), sample_interval=dive.sample_interval)
         )
+        if found := places.position(summary.site):
+            subtitle += f" · {places.coordinates(*found)}"
         self.dive_title.set_text(f"#{summary.number_text} · {title}", subtitle)
 
         self._fill_cards(summary, dive, stats)
@@ -1150,6 +1159,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _fill_form(self, summary: DiveSummary) -> None:
         self.number_spin.setValue(summary.dive_number or 0)
         self.site_edit.setText(summary.site)
+        self._show_position(summary.site)
         self.training_check.setChecked(summary.training)
         self.buddy_edit.setText(summary.buddy)
         self.notes_edit.setPlainText(summary.notes)
@@ -1645,6 +1655,13 @@ class MainWindow(QtWidgets.QMainWindow):
             box.setDetailedText(details)
         box.exec()
 
+    def _show_position(self, site: str) -> None:
+        """Position du site nomme dans la fiche, des qu'elle est connue."""
+        found = places.position(site)
+        self.position_label.setText(
+            places.coordinates(*found) if found else T("Pas encore placé sur la carte")
+        )
+
     def _suggest_training(self, site: str) -> None:
         """Coche la case quand on tape « fosse » ou « piscine »; reste modifiable."""
         if re.search(r"\b(fosse|piscine|pool)\b", site, re.IGNORECASE):
@@ -1669,6 +1686,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if dialog.site != summary.site:
             self.db.update_annotations(summary.uid, site=dialog.site)
             summary.site = dialog.site
+        self._located = True
         return True
 
     def save_annotations(self) -> None:
@@ -1997,10 +2015,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self, T("Imprimer"), T("Sélectionnez d'abord une plongée.")
             )
             return
-        sites = [item.summary.site for item in items]
+        self._located = False
         dialog = PrintDialog(items, self.settings, self, locate=self._locate)
         accepted = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
-        if sites != [item.summary.site for item in items]:
+        if self._located:
             self.reload(select_uid=self.current.uid if self.current else None)
         if accepted:
             self.settings.print_format = dialog.fiche

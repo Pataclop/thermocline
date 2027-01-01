@@ -20,8 +20,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry import Point as Spot
 from shapely.ops import linemerge, polygonize, unary_union
 
-from ...i18n import T
-from ...places import REACH_KM, on_land, outlines, zone_path
+from ...places import REACH_KM, coordinates, on_land, outlines, zone_path
 from .canvas import CENTER, LEFT, RIGHT, Canvas, Data, Point, color, mix
 from .mapstyle import Style
 
@@ -416,11 +415,6 @@ def labels(c: Canvas, around: Zone, cx, cy, scale, window, style: Style) -> None
         shown.add(name)
 
 
-def coordinates(lat: float, lon: float) -> str:
-    north, east = "N" if lat >= 0 else "S", T("E") if lon >= 0 else T("O")
-    return f"{abs(lat):.2f}° {north}   {abs(lon):.2f}° {east}"
-
-
 def both(c: Canvas, d: Data, x: float, y: float, w: float, h: float, style: Style) -> None:
     """Le globe a gauche, la carte a droite, relies par un faisceau."""
     lat, lon = d.place
@@ -435,5 +429,5 @@ def both(c: Canvas, d: Data, x: float, y: float, w: float, h: float, style: Styl
     spot = globe(c, gx, gy, r, lat, lon, style)
     area(c, left, y, x + w - left, h, lat, lon, style)
     c.circle(*spot, .95, style.marker, "#ffffff", .25)
-    c.text(x - 1, gy + r * 1.07 + 1.2, 2 * r * 1.07 + 2, coordinates(lat, lon), 1.9, style.ink,
+    c.text(x - 1, gy + r * 1.07 + 1.2, 2 * r * 1.07 + 2, coordinates(lat, lon, 2), 1.9, style.ink,
            CENTER, family=style.family)
