@@ -4,14 +4,28 @@ import { t } from "../i18n.js";
 import { platform } from "../platform/index.js";
 import { back, go, guard } from "../router.js";
 import { call, emit, loadSettings, on, refresh, state } from "../store.js";
-import { describe, readAccess, saveAccess, sync, synchronize } from "../sync.js";
+import { describe, findRepository, readAccess, saveAccess, sync, synchronize } from "../sync.js";
 import {
   button, busy, card, confirm, el, fail, field, icon, iconButton, link, readNumber, segmented, toast,
 } from "../ui.js";
 
 const SOURCE = "https://github.com/Pataclop/thermocline";
-const NEW_REPOSITORY = "https://github.com/new";
-const NEW_KEY = "https://github.com/settings/personal-access-tokens/new";
+const REPOSITORY = "thermocline-carnet";
+const SIGN_UP = "https://github.com/signup";
+const NEW_REPOSITORY = `https://github.com/new?name=${REPOSITORY}&visibility=private`;
+const STEP = "thermocline:etape";
+
+/** GitHub refuse deux cles du meme nom: l'heure les distingue. */
+function newKey() {
+  const device = navigator.userAgent.match(/iPhone|iPad|Android|Mac|Windows|Linux(?!.*Android)/)?.[0] ?? "";
+  const now = new Date();
+  const two = (value) => String(value).padStart(2, "0");
+  const name = `Thermocline ${device} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} `
+    + `${two(now.getHours())}h${two(now.getMinutes())}`;
+  return `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
+    name, expires_in: "none", contents: "write",
+  })}`;
+}
 
 const header = (title, parent) => el("header", { class: "bar" },
   parent && iconButton("back", t("back"), () => back(parent)),
@@ -133,32 +147,48 @@ export async function hiddenView() {
   };
 }
 
+/** Un texte ou `[mots]` designe un bouton de GitHub, dessine comme la-bas. */
+const guide = (text) => text.split(/[[\]]/).map((part, index) => (index % 2 ? el("kbd", {}, part) : part));
+
+const choice = (symbol, title, text, action) => el("button", {
+  type: "button", class: "choice", onclick: busy(action),
+}, icon(symbol), el("span", {}, el("strong", {}, title), el("small", {}, text)), icon("next"));
+
+/** Mise en route pas a pas; l'etape survit au passage par GitHub. */
 export async function syncView() {
   const access = await readAccess();
-  const plainText = { autocomplete: "off", autocapitalize: "off", spellcheck: "false" };
+  const plainText = { autocapitalize: "off", spellcheck: "false" };
   const repository = el("input", {
-    type: "text", value: access.repository, placeholder: "compte/thermocline-carnet", ...plainText,
+    type: "text", value: access.repository, placeholder: `compte/${REPOSITORY}`, autocomplete: "off", ...plainText,
   });
   const key = el("input", {
-    type: "password", placeholder: access.key ? t("access_key_kept") : "github_pat_…", ...plainText,
-    autocomplete: "new-password",
+    type: "password", placeholder: "github_pat_…", autocomplete: "new-password", ...plainText,
   });
-  const isDirty = () => repository.value.trim() !== access.repository || key.value.trim() !== "";
+  const isDirty = () => key.value.trim() !== "";
 
-  const connect = busy(async () => {
-    const name = repository.value.trim().replace(/^https:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
-    const secret = key.value.trim() || access.key;
-    if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error(t("repository_bad"));
+  const connect = async () => {
+    const typed = repository.value.trim().replace(/^https:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
+    const secret = key.value.replace(/\s/g, "");
+    if (typed && !/^[\w.-]+\/[\w.-]+$/.test(typed)) throw new Error(t("repository_bad"));
     if (!/^[\x21-\x7e]+$/.test(secret)) throw new Error(t("key_bad"));
-    await saveAccess(name, secret);
-    Object.assign(access, { repository: name, key: secret });
-    repository.value = name;
+    await saveAccess(typed || await findRepository(secret), secret);
     key.value = "";
     await synchronize();
     if (sync.status === "error") throw new Error(sync.message || describe());
+    localStorage.removeItem(STEP);
     toast(sync.message || describe());
     guard(null);
     await go("/", { replace: true });
+  };
+  const paste = busy(async () => {
+    const copied = await platform.pasteKey();
+    if (!/^(github_pat|gh[a-z])_\w{20,}$/.test(copied)) {
+      content.querySelector("details").open = true;
+      key.focus();
+      throw new Error(t("paste_empty"));
+    }
+    key.value = copied;
+    await connect();
   });
   const disconnect = busy(async () => {
     if (!(await confirm(t("disconnect"), t("disconnect_text"), t("disconnect")))) return;
@@ -169,32 +199,58 @@ export async function syncView() {
     await back("/settings");
   });
 
-  const step = (title, ...content) => el("li", {}, el("h2", {}, title), content);
+  const content = el("div", { class: "content form" });
+  const show = (stage) => {
+    localStorage.setItem(STEP, stage);
+    content.replaceChildren(...[STAGES[stage]()].flat(Infinity).filter(Boolean));
+    content.parentElement?.parentElement?.scrollTo?.(0, 0);
+  };
+  const next = (stage, label) => button(label ?? t("step_done"), () => show(stage), { symbol: "next" });
+  const page = (number, total, title, before, ...parts) => [
+    el("p", { class: "note" }, t("step_count", { number, total })),
+    card(title, parts),
+    button(t("step_back"), () => show(before), { kind: "quiet" }),
+  ];
+  const list = (name) => el("ol", { class: "guide" },
+    t(name).split("|").map((line) => el("li", {}, guide(line))));
+  const keyPage = (number, total, before) => page(number, total, t("step_key"), before,
+    list("step_key_list"),
+    link(t("step_key_link"), newKey(), "primary"),
+    button(t("step_paste"), paste, { kind: "primary", symbol: "sync" }),
+    el("details", {}, el("summary", {}, t("step_by_hand")),
+      field(t("access_key"), key, t("access_key_hint")),
+      field(t("repository"), repository, t("repository_hint")),
+      button(t("connect"), busy(connect))));
+  const STAGES = {
+    done: () => [
+      card(describe(), el("p", {}, t("sync_linked", { repository: access.repository })),
+        el("p", { class: "note" }, t("sync_linked_text"))),
+      button(t("sync_new_key"), () => show("other")),
+      button(t("disconnect"), disconnect, { kind: "danger" }),
+    ],
+    start: () => [
+      el("p", {}, t("sync_intro")),
+      choice("add", t("step_first"), t("step_first_text"), async () => show("account")),
+      choice("sync", t("step_other"), t("step_other_text"), async () => show("other")),
+    ],
+    account: () => page(1, 3, t("step_account"), "start", el("p", {}, t("step_account_text")),
+      link(t("step_account_link"), SIGN_UP, "primary"), next("repository", t("step_account_done"))),
+    repository: () => page(2, 3, t("step_repository"), "account", list("step_repository_list"),
+      link(t("step_repository_link"), NEW_REPOSITORY, "primary"), next("key")),
+    key: () => keyPage(3, 3, "repository"),
+    other: () => keyPage(1, 1, access.key ? "done" : "start"),
+  };
+  const kept = localStorage.getItem(STEP);
+  show(access.key ? "done" : kept in STAGES && kept !== "done" ? kept : "start");
   return {
     isDirty,
-    node: el("div", { class: "page" }, header(t("sync"), "/settings"),
-      el("div", { class: "content form" },
-        el("p", {}, t("sync_intro")),
-        el("ol", { class: "steps" },
-          step(t("sync_step_repository"), el("p", {}, t("sync_step_repository_text")),
-            link(t("sync_step_repository_link"), NEW_REPOSITORY)),
-          step(t("sync_step_key"), el("p", {}, t("sync_step_key_text")),
-            link(t("sync_step_key_link"), NEW_KEY)),
-          step(t("sync_step_paste"),
-            field(t("repository"), repository),
-            field(t("access_key"), key, t("access_key_hint")),
-            el("div", { class: "actions start" },
-              button(t("connect"), connect, { kind: "primary", symbol: "sync" }),
-              access.key && button(t("disconnect"), disconnect, { kind: "danger" })))))),
+    node: el("div", { class: "page" }, header(t("sync"), "/settings"), content),
     refresh: () => false,
   };
 }
 
 /** Premier demarrage: trois facons de remplir le carnet. */
 export async function welcomeView() {
-  const choice = (symbol, title, text, action) => el("button", {
-    type: "button", class: "choice", onclick: busy(action),
-  }, icon(symbol), el("span", {}, el("strong", {}, title), el("small", {}, text)), icon("next"));
   return {
     node: el("div", { class: "page welcome" }, el("div", { class: "content" },
       el("img", { src: "icons/icon-192.png", alt: "", width: "96", height: "96" }),

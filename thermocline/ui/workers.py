@@ -11,7 +11,7 @@ import logging
 import math
 import time
 import traceback
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from pathlib import Path
 
 from PyQt6 import QtCore, sip
@@ -222,28 +222,10 @@ class SyncWorker(QtCore.QThread):
                 database.close()
 
 
-def check_access(repository: str) -> Generator[sync.Request, sync.Response, None]:
-    """Verifie le depot et les droits de la cle; leve `SyncError` sinon."""
-    sync._check_repository(repository)
-    about = yield from sync._ask(sync.Request("GET", f"/repos/{repository}"))
-    if not about.get("private"):
-        raise sync.SyncError(
-            T("Ce dépôt est public : vos plongées y seraient visibles de tous. "
-              "Choisissez un dépôt privé.")
-        )
-    # GitHub ne dit pas si la cle peut ecrire. Un contenu qu'aucun fichier ne
-    # designe le prouve sans rien changer au depot; un depot vide repond 409.
-    answer = yield sync.Request(
-        "POST", f"/repos/{repository}/git/blobs", {"content": "Thermocline"}
-    )
-    if answer.status not in (201, 409):
-        raise sync.SyncError(sync._explain(answer))
-
-
 class AccessWorker(QtCore.QThread):
-    """Le bouton « Tester » de la synchronisation."""
+    """Verifie la cle, et trouve le depot s'il n'est pas donne."""
 
-    succeeded = QtCore.pyqtSignal()
+    succeeded = QtCore.pyqtSignal(str)
     failed = QtCore.pyqtSignal(str)
 
     def __init__(
@@ -255,8 +237,10 @@ class AccessWorker(QtCore.QThread):
 
     def run(self) -> None:  # noqa: D102 - execute dans le fil du worker
         try:
-            sync.run(check_access(self.repository), open_sender(self.key, timeout=10.0))
-            self.succeeded.emit()
+            search = (
+                sync.check_access(self.repository) if self.repository else sync.find_repository()
+            )
+            self.succeeded.emit(sync.run(search, open_sender(self.key, timeout=10.0)))
         except sync.SyncError as exc:
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001 - remonte tel quel a l'interface

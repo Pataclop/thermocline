@@ -2,6 +2,20 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.4.0
+
+### Français
+
+- **Synchronisation guidée** : l'application mène pas à pas, avec des pages GitHub déjà
+  remplies. Il suffit ensuite de coller la clé, elle trouve le carnet toute seule.
+- **Corrigé** : sur Android, la courbe en plein écran pouvait se refermer aussitôt.
+
+### English
+
+- **Guided sync setup**: the app leads you step by step, with GitHub pages already filled
+  in. Then just paste the key, and it finds the logbook by itself.
+- **Fixed**: on Android, the full screen chart could close at once.
+
 ## 1.3.0
 
 ### Français

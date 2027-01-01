@@ -238,5 +238,41 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.pc[0].list_dives(), before)
 
 
+class FindTests(unittest.TestCase):
+    """La cle seule doit suffire, sans jamais ecrire dans un depot au hasard."""
+
+    def find(self, *repositories: str, logbook: bool = False, write: int = 201) -> str:
+        self.written: list[str] = []
+
+        def send(request: Request) -> Response:
+            if request.path.startswith("/user/repos"):
+                return Response(200, [{"full_name": name, "private": True} for name in repositories])
+            if "/contents/" in request.path:
+                return Response(200 if logbook else 404, {})
+            if request.method == "POST":
+                self.written.append(request.path)
+                return Response(write, {})
+            return Response(200, {"private": True})
+
+        return sync.run(sync.find_repository(), send)
+
+    def test_the_usual_name_wins(self) -> None:
+        self.assertEqual(
+            self.find("moi/autre", "moi/Thermocline-Carnet"), "moi/Thermocline-Carnet")
+        self.assertEqual(self.find("moi/thermocline-carnet", write=409), "moi/thermocline-carnet")
+
+    def test_another_name_needs_a_logbook_inside(self) -> None:
+        self.assertEqual(self.find("moi/plongees", logbook=True), "moi/plongees")
+        for names in ((), ("moi/travail",), ("moi/a", "moi/b")):
+            with self.assertRaises(sync.SyncError) as caught:
+                self.find(*names)
+            self.assertIn("Only select repositories", str(caught.exception))
+            self.assertEqual(self.written, [])
+
+    def test_a_key_that_cannot_write_is_refused(self) -> None:
+        with self.assertRaises(sync.SyncError):
+            self.find("moi/thermocline-carnet", write=403)
+
+
 if __name__ == "__main__":
     unittest.main()

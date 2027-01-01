@@ -302,13 +302,13 @@ textarea { resize: vertical; display: block; }
 .segmented input:checked + span { background: var(--accent-strong); color: #fff; font-weight: 600; }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); }
 
-.steps { display: grid; gap: 14px; counter-reset: step; }
-.steps li {
-  counter-increment: step; display: grid; gap: 10px; justify-items: start; grid-template-columns: minmax(0, 1fr);
-  background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+.guide { display: grid; gap: 10px; padding-left: 22px; list-style: decimal; }
+.guide li::marker { color: var(--accent); font-weight: 700; }
+.guide + .button { margin-top: 4px; }
+kbd {
+  display: inline-block; font: 600 .85em/1.5 system-ui, sans-serif; padding: 0 .55em; border-radius: 6px;
+  color: #fff; background: #1f883d; white-space: nowrap;
 }
-.steps h2::before { content: counter(step) ". "; color: var(--accent); }
-.steps .field { width: 100%; }
 .hidden-dives li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .hidden-dives li > span { flex: 1; min-width: 0; }
 .hidden-dives small { display: block; }

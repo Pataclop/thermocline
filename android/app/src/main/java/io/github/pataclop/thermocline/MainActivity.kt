@@ -253,12 +253,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** `landscape` couche aussi l'ecran; vide, tout redevient normal. */
+    /** `landscape` couche aussi l'ecran; `immersive` le laisse comme il est; vide, tout redevient normal. */
     fun fullscreen(mode: String) {
-        requestedOrientation = if (mode == "landscape") {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        when (mode) {
+            "landscape" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         WindowCompat.getInsetsController(window, root).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

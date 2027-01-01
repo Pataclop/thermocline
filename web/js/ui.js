@@ -75,8 +75,8 @@ export const iconButton = (symbol, label, onclick, props = {}) =>
   el("button", { type: "button", class: "icon-button", title: label, "aria-label": label, onclick, ...props },
     icon(symbol));
 
-export const link = (label, href) =>
-  el("a", { class: "button", href, target: "_blank", rel: "noopener noreferrer" }, label);
+export const link = (label, href, kind = "") =>
+  el("a", { class: `button ${kind}`, href, target: "_blank", rel: "noopener noreferrer" }, label);
 
 /** Une carte avec un titre et, a cote, une precision facultative. */
 export const card = (title, ...children) =>

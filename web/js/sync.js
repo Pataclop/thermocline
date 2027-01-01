@@ -96,6 +96,14 @@ async function exchange() {
   }
 }
 
+/** Trouve le depot du carnet avec la cle seule. */
+export async function findRepository(key) {
+  await running;
+  let step = await call("sync_find");
+  while (!step.done) step = await call("sync_step", await send(step, key));
+  return step.repository;
+}
+
 /** Synchronise; si un echange est en cours, un autre le suivra. */
 export function synchronize() {
   clearTimeout(timer);

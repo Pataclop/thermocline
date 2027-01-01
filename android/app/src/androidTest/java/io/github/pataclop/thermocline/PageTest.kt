@@ -2,6 +2,8 @@ package io.github.pataclop.thermocline
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -182,6 +184,45 @@ class PageTest {
 
     /** Couche, le telephone montre la courbe seule; redresse, il revient a la plongee. */
     @Test
+    fun onlyAGitHubKeyLeavesTheClipboard() {
+        val key = "github_pat_" + "a1_".repeat(12)
+        for ((copied, given) in listOf("mot de passe" to "", " $key\n" to key)) {
+            scenario.onActivity {
+                it.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", copied))
+            }
+            assertEquals(given, js("ThermoclineAndroid.pasteKey()"))
+        }
+    }
+
+    /** Une doublure de GitHub, qui s'arrete une fois le depot trouve et relie. */
+    @Test
+    fun aPastedKeyFindsTheLogbook() {
+        js("localStorage.setItem('thermocline:etape', 'key'); history.replaceState({depth:0}, '', '#/sync'); location.reload(); 0")
+        until("document.querySelector('.guide')")
+        js("""
+            (() => {
+              const real = window.fetch;
+              const answer = (status, body) => new Response(JSON.stringify(body), { status });
+              window.fetch = async (url, options) => {
+                if (!String(url).startsWith("https://api.github.com/")) return real(url, options);
+                if (url.includes("/user/repos")) {
+                  return answer(200, [{ full_name: "moi/thermocline-carnet", private: true }]);
+                }
+                if (options.method === "POST") return answer(201, {});
+                return url.endsWith("/thermocline-carnet") ? answer(200, { private: true }) : answer(500, {});
+              };
+            })(); 0
+        """)
+        scenario.onActivity {
+            it.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("", "github_pat_" + "a1_".repeat(12)))
+        }
+        js("[...document.querySelectorAll('main button.primary')].at(-1).click(); 0")
+        until("ThermoclineAndroid.getSecret('repository') === 'moi/thermocline-carnet'")
+        js("ThermoclineAndroid.setSecret('repository', ''); ThermoclineAndroid.setSecret('github_token', ''); 0")
+    }
+
+    @Test
     fun turningThePhoneShowsTheCurve() {
         call("demo")
         val uid = call("dives").getJSONArray("ok").getJSONObject(0).getString("uid")
@@ -191,6 +232,8 @@ class PageTest {
         until("document.querySelector('.chart-tools')")
         scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         until("document.querySelector('dialog[open] .chart.zoom canvas')?.width > innerHeight")
+        Thread.sleep(1500)
+        until("document.querySelector('dialog[open] .chart.zoom canvas')")
         scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         until("!document.querySelector('dialog[open]')")
         scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }

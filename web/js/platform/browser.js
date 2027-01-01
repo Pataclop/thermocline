@@ -232,6 +232,8 @@ export default {
   shareImage,
   saveImage,
   prepareMaps,
+  // Le navigateur demande l'accord, et peut refuser: le champ reste la pour coller.
+  pasteKey: async () => (await navigator.clipboard?.readText?.().catch(() => ""))?.trim() ?? "",
   isVolatile: () => volatile,
   getSecret: async (name) => localStorage.getItem(PREFIX + name) || "",
   setSecret: async (name, value) => {

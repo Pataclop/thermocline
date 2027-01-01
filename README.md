@@ -261,17 +261,30 @@ Le même carnet se consulte et se complète ailleurs que sur l'ordinateur :
 | **Un autre ordinateur** | ce programme, ou la [page web](https://pataclop.github.io/thermocline/) | oui | oui ; depuis la page, seulement avec un navigateur qui gère les ports série, comme Chrome ou Edge |
 
 La synchronisation est **facultative**, et rien n'est envoyé tant qu'elle n'est
-pas réglée. Elle passe par un dépôt GitHub **privé qui vous appartient** : il n'y a
-pas de serveur Thermocline. Il vous faut un compte GitHub, gratuit.
+pas réglée. Elle passe par un espace GitHub **privé qui vous appartient** : il n'y a
+pas de serveur Thermocline. Comptez cinq minutes, une seule fois.
 
-1. Créez un [nouveau dépôt](https://github.com/new) en choisissant **Private**.
-   Un dépôt public est refusé, car vos plongées y seraient visibles de tous.
-2. Créez une [clé d'accès](https://github.com/settings/personal-access-tokens/new).
-   Sous « Repository access », choisissez **Only select repositories** et ce seul
-   dépôt ; sous « Permissions », ajoutez **Contents** avec **Read and write**.
-3. Dans **Paramètres › Synchronisation**, indiquez le dépôt (`compte/nom`) et la
-   clé, puis **Tester**. Faites de même sur chaque appareil, si possible avec une
-   clé par appareil : vous pourrez en retirer une sans toucher aux autres.
+**L'application vous guide** : ouvrez **Réglages › Synchronisation** sur le téléphone,
+ou cliquez sur **Synchroniser** sur l'ordinateur. Voici les mêmes étapes.
+
+1. **Ouvrez un compte GitHub**, gratuit, si vous n'en avez pas :
+   [créer un compte](https://github.com/signup).
+2. **Créez l'espace du carnet** :
+   [ouvrir la page déjà remplie](https://github.com/new?name=thermocline-carnet&visibility=private),
+   puis cliquez en bas sur **Create repository**. À faire une seule fois, pas sur
+   chaque appareil.
+3. **Créez la clé de l'appareil** avec le bouton de l'application, ou
+   [cette page déjà remplie](https://github.com/settings/personal-access-tokens/new?name=Thermocline&expires_in=none&contents=write).
+   - Sous « Repository access », choisissez **Only select repositories**.
+   - Touchez **Select repositories** et cochez **thermocline-carnet**.
+   - En bas, touchez **Generate token**, puis confirmez.
+   - Copiez la clé affichée.
+4. **Revenez dans Thermocline** et touchez **Coller la clé**. Il trouve le carnet
+   tout seul.
+
+Sur chaque autre appareil, refaites seulement les étapes 3 et 4. Avec une clé par
+appareil, un téléphone perdu se coupe sans toucher aux autres, depuis
+[vos clés GitHub](https://github.com/settings/personal-access-tokens).
 
 L'échange se fait ensuite tout seul : à l'ouverture, quelques secondes après une
 modification et en quittant. Le bouton **Synchroniser** le lance tout de suite.
@@ -282,8 +295,9 @@ gardés.
 Le dépôt contient les profils, les notes, les noms et les positions des sites. Les
 plongées du mode démo n'y vont pas. La clé est gardée dans le coffre du système
 (gestionnaire d'identification de Windows, trousseau de macOS, service de secrets
-sous Linux) ; à défaut, dans un fichier `github.key` lisible par vous seul, à côté
-des réglages. Une clé expire : créez-en une autre quand GitHub la refuse.
+sous Linux) ; à défaut, dans un fichier `github.key` lisible par vous seul, à côté des
+réglages. Elle n'ouvre que le carnet, et n'expire pas : supprimez-la sur GitHub si
+vous perdez un appareil.
 
 ---
 

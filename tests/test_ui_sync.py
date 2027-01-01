@@ -200,8 +200,14 @@ class CheckedGitHub(FakeGitHub):
     """Ajoute l'ecriture d'un contenu isole, dont se sert le bouton « Tester »."""
 
     status = 201
+    listed: list[dict] = []
+    logbook = False
 
     def __call__(self, request: sync.Request) -> Response:
+        if request.path.startswith("/user/repos"):
+            return Response(200, self.listed)
+        if request.method == "GET" and "/contents/" in request.path:
+            return Response(200 if self.logbook else 404, {})
         if request.path.endswith("/git/blobs") and request.method == "POST":
             return Response(self.status, {})
         return super().__call__(request)
@@ -515,6 +521,27 @@ class SettingsTests(WindowCase):
         self.github.private = False
         self.assertIn("public", self.check(dialog))
         self.assertEqual(self.github.head, "")
+
+
+    def test_the_key_alone_finds_the_logbook(self) -> None:
+        dialog = self.dialog()
+        clipboard = QtWidgets.QApplication.clipboard()
+        clipboard.setText("autre chose")
+        dialog._paste_key()
+        self.assertIn("Aucune clé", dialog.access_label.text())
+        self.assertEqual(dialog.key_edit.text(), "")
+        clipboard.setText(" github_pat_" + "a" * 30 + "\n")
+        dialog._paste_key()
+        self.wait(dialog.access_button.isEnabled)
+        self.assertEqual(dialog.repository_edit.text(), "")
+        dialog._save()  # cle sans depot: rien n'est perdu en silence
+        self.assertEqual(len(self.boxes), 1)
+        self.github.listed = [{"full_name": REPOSITORY, "private": True}]
+        self.github.logbook = True
+        self.assertIn("fonctionne", self.check(dialog))
+        self.assertEqual(dialog.repository_edit.text(), REPOSITORY)
+        dialog._save()
+        self.assertEqual(dialog.draft.sync_repository, REPOSITORY)
 
 
 @unittest.skipIf(workers is None, "Qt indisponible")

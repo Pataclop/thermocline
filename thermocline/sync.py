@@ -37,6 +37,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.github.com"
 DEFAULT_REPOSITORY = "thermocline-carnet"
+"""Le nom que la mise en route prepare sur GitHub, et cherche ensuite."""
 BRANCH = "main"
 LOGBOOK = "carnet.json"
 DIVES = "plongees/"
@@ -390,6 +391,47 @@ def _ask(request: Request) -> Generator[Request, Response, Any]:
 def _check_repository(repository: str) -> None:
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository):
         raise SyncError(T("Indiquez le dépôt sous la forme « compte/nom »."))
+
+
+def check_access(repository: str) -> Generator[Request, Response, str]:
+    """Verifie le depot et les droits de la cle; leve `SyncError` sinon."""
+    _check_repository(repository)
+    about = yield from _ask(Request("GET", f"/repos/{repository}"))
+    if not about.get("private"):
+        raise SyncError(
+            T("Ce dépôt est public : vos plongées y seraient visibles de tous. "
+              "Choisissez un dépôt privé.")
+        )
+    # GitHub ne dit pas si la cle peut ecrire. Un contenu qu'aucun fichier ne
+    # designe le prouve sans rien changer au depot; un depot vide repond 409.
+    answer = yield Request("POST", f"/repos/{repository}/git/blobs", {"content": "Thermocline"})
+    if answer.status not in (201, 409):
+        raise SyncError(_explain(answer))
+    return repository
+
+
+def find_repository() -> Generator[Request, Response, str]:
+    """Trouve le depot du carnet avec la cle seule, et le verifie.
+
+    Un depot d'un autre nom n'est pris que s'il contient deja un carnet: une cle
+    peut ouvrir tous les depots du compte, et rien ne doit s'ecrire au hasard.
+    """
+    listed = yield from _ask(
+        Request("GET", "/user/repos?visibility=private&affiliation=owner&per_page=100")
+    )
+    names = [item["full_name"] for item in listed if item.get("private")]
+    for name in names:
+        if name.split("/")[-1].lower() == DEFAULT_REPOSITORY:
+            return (yield from check_access(name))
+    if len(names) == 1:
+        found = yield Request("GET", f"/repos/{names[0]}/contents/{LOGBOOK}")
+        if found.status == 200:
+            return (yield from check_access(names[0]))
+    raise SyncError(
+        T("Cette clé n'ouvre pas le dépôt « {name} ». Sur GitHub, sous « Repository "
+          "access », choisissez « Only select repositories » puis « {name} ».").format(
+            name=DEFAULT_REPOSITORY)
+    )
 
 
 def _read_blob(root: str, sha: str) -> Generator[Request, Response, str]:

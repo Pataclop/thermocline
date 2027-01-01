@@ -412,6 +412,11 @@ class Session:
         self._exchange = sync.synchronize(self.db, repository)
         return self._advance(None)
 
+    def sync_find(self) -> dict[str, Any]:
+        """Cherche le depot du carnet avec la cle seule; meme echange que `sync_start`."""
+        self._exchange = sync.find_repository()
+        return self._advance(None)
+
     def sync_step(self, status: int, body: Any = None) -> dict[str, Any]:
         """Recoit la reponse de GitHub; rend la requete suivante, ou le bilan."""
         if self._exchange is None:
@@ -424,6 +429,8 @@ class Session:
             request = self._exchange.send(response)  # type: ignore[arg-type]
         except StopIteration as stop:
             self._exchange = None
+            if isinstance(stop.value, str):
+                return {"done": True, "repository": stop.value}
             result: sync.SyncResult = stop.value
             return {"done": True, "message": result.message, "changed": result.changed,
                     "conflicts": result.conflicts}
@@ -441,7 +448,7 @@ class Session:
 COMMANDS = frozenset({
     "info", "dives", "dive", "save", "hide", "hidden", "restore", "join", "separate",
     "suggestions", "position", "sites", "set_position", "overview", "settings",
-    "set_settings", "import_csv", "demo", "clear_demo", "sync_start", "sync_step",
+    "set_settings", "import_csv", "demo", "clear_demo", "sync_find", "sync_start", "sync_step",
     "sync_forget", "designs", "draw_sheet", "save_zone",
 })
 

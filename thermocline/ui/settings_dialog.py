@@ -19,19 +19,24 @@ le coffre du systeme.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
+import platform
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlencode
 
-from PyQt6 import QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .. import config, secret_store
 from ..config import Settings
 from ..device import MODELS, Family
 from ..i18n import LANGUAGES, T
 from ..simulator import DEMO_MODELS
+from ..sync import DEFAULT_REPOSITORY
 from ..transport import list_serial_ports
 from . import theme
 from .workers import AccessWorker, ProbeWorker, let_go
@@ -41,8 +46,21 @@ log = logging.getLogger(__name__)
 #: Reglages qui ne prennent effet qu'au prochain demarrage.
 RESTART_KEYS = ("language", "theme", "font_size")
 
-NEW_REPOSITORY = "https://github.com/new"
-NEW_KEY = "https://github.com/settings/personal-access-tokens/new"
+SIGN_UP = "https://github.com/signup"
+NEW_REPOSITORY = f"https://github.com/new?name={DEFAULT_REPOSITORY}&visibility=private"
+
+
+def new_key_url() -> str:
+    """La page de creation de cle, deja remplie.
+
+    GitHub refuse deux cles du meme nom: l'heure les distingue.
+    """
+    return "https://github.com/settings/personal-access-tokens/new?" + urlencode({
+        "name": f"Thermocline {platform.system()} {dt.datetime.now():%Y-%m-%d %Hh%M}",
+        "expires_in": "none",
+        "contents": "write",
+    })
+
 
 
 class SettingsDialog(QtWidgets.QDialog):
@@ -452,43 +470,69 @@ class SettingsDialog(QtWidgets.QDialog):
         form.addRow(
             self._hint(
                 T(
-                    "Garde le même carnet sur l'ordinateur et le téléphone, à travers "
-                    "un dépôt GitHub privé qui vous appartient. Laissez le dépôt vide "
-                    "pour que rien ne soit envoyé."
+                    "Vos plongées se retrouvent toutes seules sur votre téléphone et vos "
+                    "autres ordinateurs. Elles passent par un espace privé à votre nom sur "
+                    "GitHub, un site gratuit. Comptez cinq minutes, une seule fois."
                 )
             )
         )
 
-        self.repository_edit = QtWidgets.QLineEdit()
-        self.repository_edit.setPlaceholderText(T("compte/nom"))
-        form.addRow(T("Dépôt du carnet"), self.repository_edit)
+        def step(text: str, label: str, action: Callable[[], object]) -> QtWidgets.QPushButton:
+            row = QtWidgets.QHBoxLayout()
+            hint = QtWidgets.QLabel(text)
+            hint.setWordWrap(True)
+            button = QtWidgets.QPushButton(label)
+            button.setMinimumWidth(170)
+            button.clicked.connect(lambda: action())
+            row.addWidget(hint, stretch=1)
+            row.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignTop)
+            form.addRow(row)
+            return button
+
+        def visit(url: str) -> None:
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl(url))
+
+        step(
+            T("<b>1. Ouvrez un compte GitHub</b>, si vous n'en avez pas encore."),
+            T("Créer un compte"), lambda: visit(SIGN_UP),
+        )
+        step(
+            T(
+                "<b>2. Créez l'espace du carnet.</b> Tout est déjà rempli : cliquez en bas "
+                "sur <b>Create repository</b>. Passez cette étape si un autre appareil "
+                "est déjà réglé."
+            ),
+            T("Créer l'espace"), lambda: visit(NEW_REPOSITORY),
+        )
+        step(
+            T(
+                "<b>3. Créez la clé de cet ordinateur.</b> Choisissez <b>Only select "
+                "repositories</b>, puis <b>{name}</b> dans la liste. En bas, cliquez sur "
+                "<b>Generate token</b>, puis copiez la clé affichée."
+            ).format(name=DEFAULT_REPOSITORY),
+            T("Créer la clé"), lambda: visit(new_key_url()),
+        )
+        self.paste_button = step(
+            T("<b>4. Revenez ici</b> et collez la clé."),
+            T("Coller la clé"), self._paste_key,
+        )
+
+        self.access_label = self._hint("")
+        form.addRow(self.access_label)
 
         self.key_edit = QtWidgets.QLineEdit()
         self.key_edit.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
-        form.addRow(T("Clé d'accès GitHub"), self.key_edit)
-
-        row = QtWidgets.QHBoxLayout()
         self.access_button = QtWidgets.QPushButton(T("Tester"))
         self.access_button.clicked.connect(self._test_access)
-        self.access_label = self._hint("")
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(self.key_edit, stretch=1)
         row.addWidget(self.access_button)
-        row.addWidget(self.access_label, stretch=1)
-        form.addRow("", row)
+        form.addRow(T("Clé d'accès GitHub"), row)
 
-        steps = self._hint(
-            T(
-                "<b>La première fois</b><br>"
-                "1. Créez un dépôt <a style='color:{color}' href='{repository}'>sur GitHub</a>, en choisissant "
-                "<b>Private</b>.<br>"
-                "2. Créez une <a style='color:{color}' href='{key}'>clé d'accès</a>. Sous « Repository access », "
-                "choisissez <b>Only select repositories</b> et ce seul dépôt. Sous "
-                "« Permissions », ajoutez <b>Contents</b> avec <b>Read and write</b>.<br>"
-                "3. Copiez la clé ci-dessus. Une clé expire : il faudra alors en créer "
-                "une autre."
-            ).format(repository=NEW_REPOSITORY, key=NEW_KEY, color=theme.ACCENT)
-        )
-        steps.setOpenExternalLinks(True)
-        form.addRow(steps)
+        self.repository_edit = QtWidgets.QLineEdit()
+        self.repository_edit.setPlaceholderText(T("trouvé tout seul avec la clé"))
+        self.repository_edit.setToolTip(T("Videz ce champ pour arrêter la synchronisation."))
+        form.addRow(T("Dépôt du carnet"), self.repository_edit)
         form.addRow(
             self._hint(
                 T(
@@ -504,6 +548,15 @@ class SettingsDialog(QtWidgets.QDialog):
         )
         return page
 
+    def _paste_key(self) -> None:
+        clipboard = QtWidgets.QApplication.clipboard()
+        text = clipboard.text().strip() if clipboard is not None else ""
+        if not re.fullmatch(r"(github_pat|gh[a-z])_\w{20,}", text):
+            self._say_access(T("Aucune clé copiée. Copiez-la d'abord sur GitHub."), theme.WARN)
+            return
+        self.key_edit.setText(text)
+        self._test_access()
+
     def _repository(self) -> str:
         """`compte/nom`, meme si l'adresse de la page du depot a ete collee."""
         text = self.repository_edit.text().strip()
@@ -517,14 +570,21 @@ class SettingsDialog(QtWidgets.QDialog):
         if self.access is not None and self.access.isRunning():
             return
         self.access_button.setEnabled(False)
+        self.paste_button.setEnabled(False)
         self._say_access(T("Connexion en cours…"), theme.TEXT_MUTED)
         self.access = AccessWorker(self._repository(), self._key(), parent=self)
-        self.access.succeeded.connect(
-            lambda: self._say_access(T("Le dépôt est privé et la clé fonctionne."), theme.GOOD)
-        )
+        self.access.succeeded.connect(self._on_access)
         self.access.failed.connect(lambda message: self._say_access(message, theme.WARN))
+        self.access.finished.connect(lambda: self.paste_button.setEnabled(True))
         self.access.finished.connect(lambda: self.access_button.setEnabled(True))
         self.access.start()
+
+    def _on_access(self, repository: str) -> None:
+        self.repository_edit.setText(repository)
+        self._say_access(
+            T("La clé fonctionne. Cliquez sur « Enregistrer » pour lancer la synchronisation."),
+            theme.GOOD,
+        )
 
     def _say_access(self, text: str, color: str) -> None:
         self.access_label.setText(text)
@@ -701,6 +761,13 @@ class SettingsDialog(QtWidgets.QDialog):
             self.tabs.setCurrentWidget(self.sync_page)
             QtWidgets.QMessageBox.warning(
                 self, T("Paramètres"), T("Indiquez le dépôt sous la forme « compte/nom ».")
+            )
+            return
+        if self._key() and not collected.sync_repository:
+            self.tabs.setCurrentWidget(self.sync_page)
+            QtWidgets.QMessageBox.warning(
+                self, T("Paramètres"),
+                T("Cliquez d'abord sur « Tester » : Thermocline trouvera le dépôt avec la clé."),
             )
             return
         if not self._save_key():

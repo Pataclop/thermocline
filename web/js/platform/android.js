@@ -58,6 +58,7 @@ export default {
   fullscreen: (mode) => native.fullscreen(mode),
   shareImage: (name, canvas) => deliver(name, canvas, true),
   saveImage: (name, canvas) => deliver(name, canvas, false),
+  pasteKey: async () => native.pasteKey(),
   isVolatile: () => false,
   getSecret: async (name) => native.getSecret(name) || "",
   setSecret: async (name, value) => native.setSecret(name, value),

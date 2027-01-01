@@ -1,6 +1,7 @@
 package io.github.pataclop.thermocline
 
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.util.Base64
 import android.util.Log
 import android.webkit.JavascriptInterface
@@ -39,6 +40,7 @@ class Bridge(private val view: WebView, private val activity: MainActivity, priv
             readComputer: (id, full) => native.readComputer(token, JSON.stringify(id), !!full),
             getSecret: (name) => native.getSecret(token, text(name)),
             setSecret: (name, value) => native.setSecret(token, text(name), text(value)),
+            pasteKey: () => native.pasteKey(token),
             fullscreen: (mode) => native.fullscreen(token, text(mode)),
             deliverImage: (id, name, base64, share) =>
               native.deliverImage(token, JSON.stringify(id), text(name), text(base64), !!share),
@@ -75,6 +77,15 @@ class Bridge(private val view: WebView, private val activity: MainActivity, priv
     fun setSecret(given: String?, name: String, value: String) {
         check(given)
         secrets.set(name, value)
+    }
+
+    /** La cle GitHub copiee par le plongeur; rien d'autre du presse-papiers n'est rendu. */
+    @JavascriptInterface
+    fun pasteKey(given: String?): String {
+        check(given)
+        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty().trim()
+        return if (GITHUB_KEY.matches(text)) text else ""
     }
 
     @JavascriptInterface
@@ -117,5 +128,9 @@ class Bridge(private val view: WebView, private val activity: MainActivity, priv
         if (!activity.isDestroyed) {
             view.evaluateJavascript("window.$function && window.$function(${arguments.joinToString()})", null)
         }
+    }
+
+    private companion object {
+        val GITHUB_KEY = Regex("(github_pat|gh[a-z])_[A-Za-z0-9_]{20,}")
     }
 }

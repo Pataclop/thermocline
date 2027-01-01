@@ -30,6 +30,7 @@ La même page (`web/`) sert partout. Elle parle au carnet, écrit en Python
 | `save_zone` | `lat, lon, content` | range les alentours d'un site |
 | `import_csv` | `text` | `message, added, errors` |
 | `demo` / `clear_demo` | | plongées inventées |
+| `sync_find` | | cherche le dépôt avec la clé seule ; suite par `sync_step`, fin : `repository` |
 | `sync_start` / `sync_step` | `repository` / `status, body` | voir plus bas |
 | `sync_forget` | | à appeler quand on change de dépôt |
 
@@ -62,6 +63,7 @@ L'application expose `window.ThermoclineAndroid` :
 - l'avancement arrive par `window.thermoclineProgress(texte)` ;
 - un câble branché est annoncé par `window.thermoclineCable(true|false)` ;
 - `getSecret(nom)` / `setSecret(nom, valeur)` gardent la clé d'accès ;
+- `pasteKey()` rend la clé GitHub copiée, et seulement elle ;
 - `fullscreen(mode)` masque ou rend les barres du système ;
 - `deliverImage(id, nom, base64, partager)` range une image dans la galerie, ou
   ouvre le partage d'Android.

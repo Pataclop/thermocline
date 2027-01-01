@@ -150,6 +150,13 @@ class MobileTest(unittest.TestCase):
                 step["method"], step["url"].removeprefix("https://api.github.com"), step["body"]))
             step = self.ok("sync_step", status=answer.status, body=answer.body)
         self.assertTrue(step["message"])
+        step = self.ok("sync_find")
+        self.assertIn("/user/repos", step["url"])
+        step = self.ok("sync_step", status=200, body=[
+            {"full_name": "moi/thermocline-carnet", "private": True}])
+        step = self.ok("sync_step", status=200, body={"private": True})
+        self.assertEqual(self.ok("sync_step", status=201, body={}), {
+            "done": True, "repository": "moi/thermocline-carnet"})
         self.ok("sync_start", repository="moi/carnet")
         self.assertIn("connexion", self.error("sync_step", status=0))
 

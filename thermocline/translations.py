@@ -1278,21 +1278,62 @@ EN: dict[str, str] = {
     "La clé d'accès GitHub manque : ajoutez-la dans Paramètres › Synchronisation.": (
         "The GitHub access token is missing: add it in Settings › Sync."
     ),
-    "Garde le même carnet sur l'ordinateur et le téléphone, à travers un dépôt GitHub privé qui vous appartient. Laissez le dépôt vide pour que rien ne soit envoyé.": (
-        "Keeps the same logbook on your computer and phone, through a private GitHub repository that belongs to you. Leave the repository empty and nothing is sent."
+    "Vos plongées se retrouvent toutes seules sur votre téléphone et vos autres ordinateurs. Elles passent par un espace privé à votre nom sur GitHub, un site gratuit. Comptez cinq minutes, une seule fois.": (
+        "Your dives show up by themselves on your phone and your other computers. They go through a private space of your own on GitHub, a free site. It takes five minutes, once."
     ),
-    "compte/nom": "account/name",
-    "Dépôt du carnet": "Logbook repository",
-    "Clé d'accès GitHub": "GitHub access token",
-    "Tester": "Test",
-    "Le dépôt est privé et la clé fonctionne.": (
-        "The repository is private and the token works."
+    "<b>1. Ouvrez un compte GitHub</b>, si vous n'en avez pas encore.": (
+        "<b>1. Open a GitHub account</b>, if you do not have one yet."
+    ),
+    "Créer un compte": (
+        "Create an account"
+    ),
+    "<b>2. Créez l'espace du carnet.</b> Tout est déjà rempli : cliquez en bas sur <b>Create repository</b>. Passez cette étape si un autre appareil est déjà réglé.": (
+        "<b>2. Create the space for the logbook.</b> Everything is filled in: click <b>Create repository</b> at the bottom. Skip this step if another device is already set up."
+    ),
+    "Créer l'espace": (
+        "Create the space"
+    ),
+    "<b>3. Créez la clé de cet ordinateur.</b> Choisissez <b>Only select repositories</b>, puis <b>{name}</b> dans la liste. En bas, cliquez sur <b>Generate token</b>, puis copiez la clé affichée.": (
+        "<b>3. Create the key for this computer.</b> Choose <b>Only select repositories</b>, then <b>{name}</b> in the list. At the bottom, click <b>Generate token</b>, then copy the key shown."
+    ),
+    "Créer la clé": (
+        "Create the key"
+    ),
+    "<b>4. Revenez ici</b> et collez la clé.": (
+        "<b>4. Come back here</b> and paste the key."
+    ),
+    "Coller la clé": (
+        "Paste the key"
+    ),
+    "Aucune clé copiée. Copiez-la d'abord sur GitHub.": (
+        "No key copied. Copy it on GitHub first."
+    ),
+    "trouvé tout seul avec la clé": (
+        "found automatically with the key"
+    ),
+    "Videz ce champ pour arrêter la synchronisation.": (
+        "Empty this field to stop synchronising."
+    ),
+    "La clé fonctionne. Cliquez sur « Enregistrer » pour lancer la synchronisation.": (
+        "The key works. Click \"Save\" to start synchronising."
+    ),
+    "Cliquez d'abord sur « Tester » : Thermocline trouvera le dépôt avec la clé.": (
+        "Click \"Test\" first: Thermocline will find the repository with the key."
+    ),
+    "Cette clé n'ouvre pas le dépôt « {name} ». Sur GitHub, sous « Repository access », choisissez « Only select repositories » puis « {name} ».": (
+        "This key does not open the \"{name}\" repository. On GitHub, under \"Repository access\", choose \"Only select repositories\", then \"{name}\"."
+    ),
+    "Dépôt du carnet": (
+        "Logbook repository"
+    ),
+    "Clé d'accès GitHub": (
+        "GitHub access token"
+    ),
+    "Tester": (
+        "Test"
     ),
     "déjà enregistrée ; laissez vide pour la garder": (
         "already saved; leave empty to keep it"
-    ),
-    "<b>La première fois</b><br>1. Créez un dépôt <a style='color:{color}' href='{repository}'>sur GitHub</a>, en choisissant <b>Private</b>.<br>2. Créez une <a style='color:{color}' href='{key}'>clé d'accès</a>. Sous « Repository access », choisissez <b>Only select repositories</b> et ce seul dépôt. Sous « Permissions », ajoutez <b>Contents</b> avec <b>Read and write</b>.<br>3. Copiez la clé ci-dessus. Une clé expire : il faudra alors en créer une autre.": (
-        "<b>The first time</b><br>1. Create a repository <a style='color:{color}' href='{repository}'>on GitHub</a>, choosing <b>Private</b>.<br>2. Create an <a style='color:{color}' href='{key}'>access token</a>. Under “Repository access”, choose <b>Only select repositories</b> and that repository alone. Under “Permissions”, add <b>Contents</b> with <b>Read and write</b>.<br>3. Paste the token above. Tokens expire: you will then need to create a new one."
     ),
     "La clé est gardée dans le coffre de ce système, jamais avec les réglages ni dans le carnet.": (
         "The token is kept in this system's credential store, never with the settings or in the logbook."
