@@ -101,9 +101,7 @@ class CableTest {
         Essais.restart(wipe = true)
     }
 
-    private val flash: ByteArray by lazy {
-        Essais.python { it.getModule("essai").callAttr("flash").toJava(ByteArray::class.java) }
-    }
+    private val flash: ByteArray by lazy(Essais::flash)
 
     @Test
     fun aWholeComputerIsRead() {

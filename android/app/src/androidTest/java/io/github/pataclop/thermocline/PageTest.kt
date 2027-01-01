@@ -120,6 +120,25 @@ class PageTest {
         assertTrue(JSONObject(js("window.essai") as String).getString("error").contains("câble"))
     }
 
+    /** Tout le parcours du plongeur, depuis le bouton de la page jusqu'au carnet. */
+    @Test
+    fun thePageReadsTheComputer() {
+        val quad = FakeQuad(Essais.flash())
+        scenario.onActivity { it.findPort = { done -> done(quad, 0) } }
+        js("""
+            window.essai = null; window.etapes = []; window.avant ??= window.thermoclineReply;
+            window.thermoclineReply = (id, json) => id === 8 ? window.essai = json : window.avant?.(id, json);
+            window.thermoclineProgress = (text) => window.etapes.push(text);
+            ThermoclineAndroid.readComputer(8, false); 0
+        """)
+        until("window.essai")
+        val answer = JSONObject(js("window.essai") as String)
+        assertEquals(answer.toString(), 3, answer.optJSONObject("ok")?.getInt("added"))
+        assertTrue(js("window.etapes.length") as Int > 3)
+        assertTrue(quad.closed)
+        assertEquals(3, call("dives").getJSONArray("ok").length())
+    }
+
     @Test
     fun rotationKeepsThePage() {
         js("window.repere = 42; 0")

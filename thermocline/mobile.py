@@ -280,7 +280,8 @@ class Session:
     # -- statistiques -------------------------------------------------------
 
     def overview(self) -> dict[str, Any]:
-        rows = self.db.list_dives()
+        # Fosses et piscines restent dans la liste, pas dans les statistiques.
+        rows = [row for row in self.db.list_dives() if not row.training]
         overview = analytics.compute_overview(rows)
         return {
             "total": overview.total_dives,

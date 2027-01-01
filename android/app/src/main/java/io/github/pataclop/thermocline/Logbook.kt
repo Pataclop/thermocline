@@ -55,8 +55,14 @@ class Logbook(private val context: Context) {
     fun call(name: String, json: String, done: (String) -> Unit) =
         answer(done) { mobile.callAttr("call", name, json).toString() }
 
-    fun readComputer(link: Link, full: Boolean, progress: Progress, done: (String) -> Unit) =
-        answer(done) { mobile.callAttr("read_computer", link, full, progress).toString() }
+    fun readComputer(link: Link, full: Boolean, progress: (String) -> Unit, done: (String) -> Unit) {
+        // Une lambda ou une reference Kotlin a parfois deux interfaces, et Python
+        // refuse alors de l'appeler: cet objet n'en a qu'une.
+        val report = object : Progress {
+            override fun report(text: String) = progress(text)
+        }
+        answer(done) { mobile.callAttr("read_computer", link, full, report).toString() }
+    }
 
     /** Execute autre chose sur le fil du carnet, ou Python est demarre. */
     internal fun run(action: (Python) -> Unit) = thread.execute { action(python) }

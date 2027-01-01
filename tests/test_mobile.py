@@ -62,6 +62,12 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(self.ok("sites")[0]["dives"], 1)
         self.assertIn("Épave", self.ok("suggestions")["site"])
 
+    def test_training_is_left_out_of_the_statistics(self) -> None:
+        self.ok("demo")
+        total = self.ok("overview")["total"]
+        self.ok("save", uid=self.ok("dives")[0]["uid"], fields={"training": True})
+        self.assertEqual(self.ok("overview")["total"], total - 1)
+
     def test_hiding_and_restoring(self) -> None:
         self.ok("demo")
         self.ok("hide", uid=self.ok("dives")[0]["uid"])

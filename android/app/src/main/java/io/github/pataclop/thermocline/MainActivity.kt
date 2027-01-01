@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
     private val look by lazy { getSharedPreferences("apparence", MODE_PRIVATE) }
 
     private var reading = false
+
+    /** Donne le port du cable; les essais y branchent un faux ordinateur. */
+    internal var findPort: ((SerialPort?, Int) -> Unit) -> Unit = { done -> cable.request(done) }
     private var chosenFile: ValueCallback<Array<Uri>>? = null
     private var location: ((Boolean) -> Unit)? = null
 
@@ -230,11 +233,11 @@ class MainActivity : ComponentActivity() {
         val refuse = { problem: Int -> logbook.text(problem) { done(Logbook.error(it)) } }
         if (reading) return refuse(R.string.cable_busy)
         reading = true
-        cable.request { port, problem ->
+        findPort { port, problem ->
             if (port == null) {
                 reading = false
                 refuse(problem)
-                return@request
+                return@findPort
             }
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             logbook.readComputer(CableLink(port, logbook::text), full, bridge::progress) { answer ->

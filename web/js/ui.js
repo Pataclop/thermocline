@@ -86,6 +86,8 @@ const toasts = el("div", { class: "toasts", role: "status", "aria-live": "polite
 
 export function toast(text, { tone = "", action, onaction, delay = 4500 } = {}) {
   if (!toasts.isConnected) document.body.append(toasts);
+  // Le meme message remplace le precedent au lieu de s'empiler.
+  for (const old of [...toasts.children]) if (old.firstChild.textContent === text) old.remove();
   const node = el("div", { class: `toast ${tone}` }, el("span", {}, text));
   const close = () => node.remove();
   if (action) {

@@ -26,6 +26,10 @@ object Essais {
         }
     }
 
+    /** Memoire d'un Quad qui contient trois plongees. */
+    fun flash(): ByteArray =
+        python { it.getModule("essai").callAttr("flash").toJava(ByteArray::class.java) }
+
     fun restart(wipe: Boolean = false) = python { it.getModule("essai").callAttr("restart", wipe) }
 
     fun answer(name: String, parameters: String = "{}"): JSONObject =

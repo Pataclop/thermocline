@@ -2,6 +2,19 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.2.1
+
+### Français
+
+- **Corrigé** : sur Android, la lecture de l'ordinateur de plongée s'arrêtait aussitôt
+  sur une erreur.
+- **Corrigé** : les statistiques du téléphone comptaient les fosses et les piscines.
+
+### English
+
+- **Fixed**: on Android, reading the dive computer stopped at once with an error.
+- **Fixed**: the phone's statistics counted pool and pit training.
+
 ## 1.2.0
 
 ### Français

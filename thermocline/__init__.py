@@ -3,4 +3,4 @@
 Local dive logbook for Mares dive computers.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
