@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Google et Maven Central signent et figent leurs paquets; JitPack les
+     fabrique a la demande. Seul ce dernier est donc verifie par empreinte. -->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!com\.github\.mik3y$).*" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.github.mik3y" name="usb-serial-for-android" version="3.12.0">
+         <artifact name="usb-serial-for-android-3.12.0.aar">
+            <sha256 value="61221d698f71d2e4ac182e7b55ffeee17a01426ebb92e6e3c407b7c6df90f279"/>
+         </artifact>
+         <artifact name="usb-serial-for-android-3.12.0.module">
+            <sha256 value="930e4dbab85a06ae1f76b694a5edb7c0c66676889eeb1bb75e643ada1e30fff1"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

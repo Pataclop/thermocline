@@ -177,6 +177,82 @@ EN: dict[str, str] = {
     "Exporter le carnet…": "Export logbook…",
     "Exporter le profil…": "Export profile…",
     "Quitter": "Quit",
+    # -- impression ---------------------------------------------------------
+    "Imprimer…": "Print…",
+    "Imprimer": "Print",
+    "Imprimer la fiche de la plongée sélectionnée, en noir sur blanc "
+    "(A6, A5 ou A4)": (
+        "Print a sheet for the selected dive, in black on white (A6, A5 or A4)"
+    ),
+    "Fiche": "Sheet",
+    "A5 réduit": "Small A5",
+    "Feuille": "Paper",
+    "{paper}, une fiche": "{paper}, one sheet",
+    "{paper}, {count} fiches par feuille": "{paper}, {count} sheets per page",
+    "Numéro": "Number",
+    "automatique": "automatic",
+    "Votre numéro de plongée, affiché dans la liste et imprimé sur la "
+    "fiche. Les plongées suivantes continuent à partir de lui. Sur "
+    "« automatique », c'est le numéro qui suit la plongée précédente.": (
+        "Your own dive number, shown in the list and printed on the sheet. "
+        "The following dives carry on from it. On \"automatic\", it is the "
+        "number after the previous dive."
+    ),
+    "Entraînement": "Training",
+    "{count} plongée": "{count} dive",
+    "{count} plongées": "{count} dives",
+    " · {count} entraînement": " · {count} training",
+    " · {count} entraînements": " · {count} training",
+    "Entraînement (non compté)": "Training (not counted)",
+    "Entraînement : ne pas compter comme une plongée": (
+        "Training: do not count as a dive"
+    ),
+    "Reste dans la liste et s'imprime, avec un numéro à décimale (6.1), "
+    "mais ne compte ni dans la numérotation ni dans les statistiques.": (
+        "Stays in the list and can be printed, with a decimal number (6.1), "
+        "but counts neither in the numbering nor in the statistics."
+    ),
+    "Les entraînements suivent la numérotation des plongées.": (
+        "Training dives follow the numbering of the dives."
+    ),
+    "Joindre en une seule plongée": "Join into a single dive",
+    "Séparer les enregistrements joints": "Split the joined recordings",
+    "Trop de temps en surface entre ces plongées pour les joindre.": (
+        "Too much surface time between these dives to join them."
+    ),
+    "Numéroter…": "Number…",
+    "Numéroter les plongées": "Number dives",
+    "Numéro de la plus ancienne plongée sélectionnée ; les suivantes "
+    "sont numérotées à la suite :": (
+        "Number of the oldest selected dive; the following ones are numbered "
+        "in sequence:"
+    ),
+    "Enregistrer en PDF…": "Save as PDF…",
+    "Enregistrer en PDF": "Save as PDF",
+    "plongee-{moment:%Y%m%d-%H%M}.pdf": "dive-{moment:%Y%m%d-%H%M}.pdf",
+    "Fiche enregistrée dans {path}": "Sheet saved to {path}",
+    "Envoyé à l'imprimante.": "Sent to the printer.",
+    "L'impression a échoué. Vérifiez l'imprimante, ou que le "
+    "fichier n'est pas ouvert ailleurs.": (
+        "Printing failed. Check the printer, or that the file is not open elsewhere."
+    ),
+    "Le système ne propose aucune imprimante. Sous Windows, vérifiez "
+    "que le service « Spouleur d'impression » est démarré.\n\n"
+    "En attendant, la fiche peut être enregistrée en PDF.": (
+        "The system offers no printer. On Windows, check that the \"Print "
+        "Spooler\" service is running.\n\nMeanwhile, the sheet can be saved "
+        "as a PDF."
+    ),
+    "Cette imprimante ne propose pas le format {paper}. Imprimer sur "
+    "une feuille A4, à découper ?": (
+        "This printer does not offer the {paper} size. Print on an A4 page, to "
+        "be cut out?"
+    ),
+    "Aucun profil enregistré": "No profile recorded",
+    "Note : {rating}/5": "Rating: {rating}/5",
+    "Temp. max": "Max temp",
+    "Heures": "Time",
+    "Pression": "Pressure",
     "&Outils": "&Tools",
     "Plongées masquées…": "Hidden dives…",
     "Rafraîchir les ports série": "Refresh serial ports",
@@ -293,7 +369,7 @@ EN: dict[str, str] = {
     "supposé {volume:.0f} L, {start:.0f}→{end:.0f} bar": (
         "assumed {volume:.0f} L, {start:.0f}→{end:.0f} bar"
     ),
-    "à saisir dans le Carnet": "enter it in the Logbook tab",
+    "bloc à renseigner": "tank not entered",
     "{sac:.1f} L/min": "{sac:.1f} L/min",
     # -- graphiques ---------------------------------------------------------
     "Vue d'ensemble du profil : déplacez ou redimensionnez la fenêtre claire "
@@ -317,6 +393,7 @@ EN: dict[str, str] = {
     "Charge (% M-value)": "Loading (% of M-value)",
     "Demi-vie du compartiment (min)": "Compartment half-time (min)",
     "Vitesse verticale": "Vertical rate",
+    "Remontée": "Ascent",
     "Pression du bloc": "Tank pressure",
     "Temps par tranche de 3 m": "Time per 3 m band",
     "Répartition des vitesses verticales": "Vertical rate distribution",
@@ -757,15 +834,16 @@ EN: dict[str, str] = {
     "Copier": "Copy",
     "<b>Thermocline {version}</b><br><br>\n"
     "Carnet de plongée local pour les ordinateurs Mares.<br>\n"
-    "Aucun compte, aucun service en ligne : tout reste sur cette machine.<br><br>\n"
+    "Tout reste sur cette machine, sauf si vous activez la synchronisation avec\n"
+    "votre propre dépôt GitHub privé.<br><br>\n"
     "Le décodage des données dérive de <b>libdivecomputer</b> (LGPL 2.1) ;\n"
     "ce projet est distribué sous la même licence.<br><br>\n"
     "Les calculs de saturation sont <b>indicatifs</b> et ne doivent jamais "
     "servir\nà planifier une plongée.": (
         "<b>Thermocline {version}</b><br><br>\n"
         "A local dive logbook for Mares dive computers.<br>\n"
-        "No account, no online service: everything stays on this machine."
-        "<br><br>\n"
+        "Everything stays on this machine, unless you turn on synchronisation\n"
+        "with your own private GitHub repository.<br><br>\n"
         "Data decoding derives from <b>libdivecomputer</b> (LGPL 2.1);\n"
         "this project is distributed under the same licence.<br><br>\n"
         "Saturation figures are <b>informational</b> and must never be used\n"
@@ -1093,6 +1171,138 @@ EN: dict[str, str] = {
     "port série": "serial port",
     "Champ": "Field",
     "Valeur": "Value",
+    # -- fiches imprimees --------------------------------------------------
+    "Design": "Design",
+    "Classique (noir et blanc)": "Classic (black and white)",
+    "Aquarelle": "Watercolour",
+    "Lagon": "Lagoon",
+    "Abysses": "Abyss",
+    "Rétro": "Retro",
+    "Marée": "Tide",
+    "Grand bleu": "Big blue",
+    "Carte du site": "Site map",
+    "La fiche classique n'a pas de carte.": "The classic sheet has no map.",
+    "La position de ce site n'est pas encore connue.": (
+        "The position of this site is not known yet."
+    ),
+    "Un globe et les alentours du site, sur une quinzaine de kilomètres.": (
+        "A globe and the surroundings of the site, about fifteen kilometres across."
+    ),
+    "Avec {buddy}": "With {buddy}",
+    # -- choix du lieu ------------------------------------------------------
+    "non renseignée": "not rated",
+    "De 1 à 5, ou rien si vous ne notez pas la plongée.": (
+        "From 1 to 5, or nothing if you do not rate the dive."
+    ),
+    "Carte…": "Map…",
+    "Place le site sur une carte, pour l'imprimer sur la fiche. Demande une connexion à Internet.": (
+        "Places the site on a map, to print it on the sheet. Needs an Internet connection."
+    ),
+    "Lieu enregistré : {site}": "Place saved: {site}",
+    "Placer le site": "Place the site",
+    "Placer le site…": "Place the site…",
+    "Montrer sur une carte où était « {site} »": "Show on a map where “{site}” was",
+    "Nom du site": "Site name",
+    "Liaison avec l'ordinateur interrompue : {error}": "Connection to the computer lost: {error}",
+    "Délai dépassé : {got}/{size} octets reçus.": "Timed out: {got}/{size} bytes received.",
+    "Cette plongée n'est plus dans le carnet.": "This dive is no longer in the logbook.",
+    "Gaz et décompression": "Gas and decompression",
+    "Ces plongées ne peuvent pas être réunies : plus d'une heure les sépare.": "These dives cannot be joined: they are more than an hour apart.",
+    "Donnez d'abord un nom au site.": "Give the site a name first.",
+    "Cette position est hors de la carte.": "This position is off the map.",
+    "{count} plongée inventée retirée": "{count} invented dive removed",
+    "{count} plongées inventées retirées": "{count} invented dives removed",
+    "Aucune synchronisation en cours.": "No synchronisation in progress.",
+    "L'ordinateur ne répond pas. Vérifiez que le clip est bien enfoncé sur les contacts et réveillez l'ordinateur, puis recommencez.": "The computer is not responding. Check that the clip is firmly seated on the contacts, wake the computer up, then try again.",
+    "plongées reçues : {count}": "dives received: {count}",
+    "plongées envoyées : {count}": "dives sent: {count}",
+    "notes reçues : {count}": "notes received: {count}",
+    "plongées retirées : {count}": "dives removed: {count}",
+    "Modifications envoyées.": "Changes sent.",
+    "Carnet déjà à jour.": "Logbook already up to date.",
+    "Carnet synchronisé": "Logbook synchronised",
+    "Pas de connexion à GitHub. Le carnet sera synchronisé plus tard.": "No connection to GitHub. The logbook will be synchronised later.",
+    "La clé d'accès GitHub est refusée : elle a peut-être expiré.": "The GitHub access token was rejected: it may have expired.",
+    "Dépôt du carnet introuvable : vérifiez son nom et les droits de la clé.": "Logbook repository not found: check its name and the token's permissions.",
+    "GitHub refuse l'accès : la clé doit avoir le droit « Contents : Read and write » sur le dépôt du carnet.": "GitHub denied access: the token needs the \"Contents: Read and write\" permission on the logbook repository.",
+    "GitHub a répondu {status}. {detail}": "GitHub answered {status}. {detail}",
+    "Indiquez le dépôt sous la forme « compte/nom ».": "Enter the repository as \"account/name\".",
+    "Ce dépôt est public : vos plongées y seraient visibles de tous. Choisissez un dépôt privé.": "This repository is public: everyone could see your dives. Choose a private repository.",
+    "Le contenu du dépôt est illisible ({error}).": "The repository contents cannot be read ({error}).",
+    "Un autre appareil écrit dans le dépôt. Réessayez dans un instant.": "Another device is writing to the repository. Try again in a moment.",
+    "Ce carnet vient d'une version plus récente : mettez Thermocline à jour.": "This logbook comes from a newer version: update Thermocline.",
+    "Pas encore placé sur la carte": "Not placed on the map yet",
+    "Position": "Position",
+    "Latitude et longitude, si vous les connaissez déjà.": (
+        "Latitude and longitude, if you already know them."
+    ),
+    "Enregistrer le lieu": "Save the place",
+    "Cliquez sur la carte à l'endroit de la plongée. Molette pour zoomer, glisser pour se déplacer.": (
+        "Click the map where the dive took place. Scroll to zoom, drag to move."
+    ),
+    "Donnez un nom au site pour l'enregistrer.": "Give the site a name to save it.",
+    "Cette position servira à toutes les plongées de ce site.": (
+        "This position will be used for every dive at this site."
+    ),
+    "La carte ne se charge pas : vérifiez la connexion à Internet.": (
+        "The map is not loading: check the Internet connection."
+    ),
+    "Téléchargement des alentours…": "Downloading the surroundings…",
+    "Téléchargement des alentours… {size:.1f} Mo": (
+        "Downloading the surroundings… {size:.1f} MB"
+    ),
+    "la zone est trop lourde": "the area is too large",
+    "Le serveur est occupé, nouvel essai dans un instant…": (
+        "The server is busy, trying again shortly…"
+    ),
+    "Les alentours n'ont pas pu être téléchargés ({problem}). Réessayez dans un moment.": (
+        "The surroundings could not be downloaded ({problem}). Try again in a while."
+    ),
+    "N° {number}": "No. {number}",
+    "Temps par profondeur": "Time by depth",
+    "Vitesse de remontée": "Ascent rate",
+    "vitesse de remontée": "ascent rate",
+    "E": "E",
+    "O": "W",
+    # -- synchronisation ----------------------------------------------------
+    "Synchronisation": "Sync",
+    "Synchroniser": "Synchronise",
+    "Synchronisation…": "Synchronising…",
+    "Synchronisé à {time}": "Synchronised at {time}",
+    "Échange les plongées et les notes avec vos autres appareils, à travers votre dépôt GitHub privé": (
+        "Exchanges dives and notes with your other devices, through your private GitHub repository"
+    ),
+    "Modifié sur deux appareils ({names}) : les commentaires ont été réunis, et le reste garde la saisie de cet ordinateur.": (
+        "Changed on two devices ({names}): the comments were merged, and everything else keeps what was entered on this computer."
+    ),
+    "La clé d'accès GitHub manque : ajoutez-la dans Paramètres › Synchronisation.": (
+        "The GitHub access token is missing: add it in Settings › Sync."
+    ),
+    "Garde le même carnet sur l'ordinateur et le téléphone, à travers un dépôt GitHub privé qui vous appartient. Laissez le dépôt vide pour que rien ne soit envoyé.": (
+        "Keeps the same logbook on your computer and phone, through a private GitHub repository that belongs to you. Leave the repository empty and nothing is sent."
+    ),
+    "compte/nom": "account/name",
+    "Dépôt du carnet": "Logbook repository",
+    "Clé d'accès GitHub": "GitHub access token",
+    "Tester": "Test",
+    "Le dépôt est privé et la clé fonctionne.": (
+        "The repository is private and the token works."
+    ),
+    "déjà enregistrée ; laissez vide pour la garder": (
+        "already saved; leave empty to keep it"
+    ),
+    "<b>La première fois</b><br>1. Créez un dépôt <a style='color:{color}' href='{repository}'>sur GitHub</a>, en choisissant <b>Private</b>.<br>2. Créez une <a style='color:{color}' href='{key}'>clé d'accès</a>. Sous « Repository access », choisissez <b>Only select repositories</b> et ce seul dépôt. Sous « Permissions », ajoutez <b>Contents</b> avec <b>Read and write</b>.<br>3. Copiez la clé ci-dessus. Une clé expire : il faudra alors en créer une autre.": (
+        "<b>The first time</b><br>1. Create a repository <a style='color:{color}' href='{repository}'>on GitHub</a>, choosing <b>Private</b>.<br>2. Create an <a style='color:{color}' href='{key}'>access token</a>. Under “Repository access”, choose <b>Only select repositories</b> and that repository alone. Under “Permissions”, add <b>Contents</b> with <b>Read and write</b>.<br>3. Paste the token above. Tokens expire: you will then need to create a new one."
+    ),
+    "La clé est gardée dans le coffre de ce système, jamais avec les réglages ni dans le carnet.": (
+        "The token is kept in this system's credential store, never with the settings or in the logbook."
+    ),
+    "Ce système n'a pas de coffre accessible : la clé sera gardée dans le fichier {path}, lisible par vous seul.": (
+        "This system has no credential store available: the token will be kept in the file {path}, readable only by you."
+    ),
+    "Le coffre du système a refusé la clé : elle est gardée dans le fichier {path}.": (
+        "The system's credential store refused the token: it is kept in the file {path}."
+    ),
     # -- modes de plongee ---------------------------------------------------
     "Air": "Air",
     "Profondimètre": "Gauge",

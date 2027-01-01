@@ -1,6 +1,6 @@
 """Boite « Paramètres »: tout ce qui se regle une fois pour toutes.
 
-Six volets, du plus courant au plus technique:
+Sept volets, du plus courant au plus technique:
 
 * **Interface** — langue, theme, police, comportement de la fenetre;
 * **Ordinateur** — modele, port, vitesse et surtout les delais, qui sont ce
@@ -8,35 +8,41 @@ Six volets, du plus courant au plus technique:
 * **Bloc** — le bloc et les pressions qui servent de valeurs par defaut;
 * **Analyse** — les seuils affiches par le carnet;
 * **Données** — ou vivent la base et les exports;
+* **Synchronisation** — le depot GitHub prive et sa cle d'acces;
 * **Diagnostic** — versions, chemins et ports, a copier-coller pour demander
   de l'aide.
 
 La boite travaille sur une copie des reglages: « Annuler » ne laisse rien
-derriere lui.
+derriere lui. La cle d'acces ne fait pas partie des reglages: elle va droit dans
+le coffre du systeme.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 from PyQt6 import QtGui, QtWidgets
 
-from .. import config
+from .. import config, secret_store
 from ..config import Settings
 from ..device import MODELS, Family
 from ..i18n import LANGUAGES, T
 from ..simulator import DEMO_MODELS
 from ..transport import list_serial_ports
 from . import theme
-from .workers import ProbeWorker
+from .workers import AccessWorker, ProbeWorker, let_go
 
 log = logging.getLogger(__name__)
 
 #: Reglages qui ne prennent effet qu'au prochain demarrage.
 RESTART_KEYS = ("language", "theme", "font_size")
+
+NEW_REPOSITORY = "https://github.com/new"
+NEW_KEY = "https://github.com/settings/personal-access-tokens/new"
 
 
 class SettingsDialog(QtWidgets.QDialog):
@@ -49,6 +55,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self.original = settings
         self.draft = settings.copy()
         self.probe: ProbeWorker | None = None
+        self.access: AccessWorker | None = None
+        self.key_changed = False
         self.needs_restart = False
 
         self.setWindowTitle(T("Paramètres"))
@@ -61,6 +69,8 @@ class SettingsDialog(QtWidgets.QDialog):
         self.tabs.addTab(self._build_tank_tab(), T("Bloc"))
         self.tabs.addTab(self._build_analysis_tab(), T("Analyse"))
         self.tabs.addTab(self._build_data_tab(), T("Données"))
+        self.sync_page = self._build_sync_tab()
+        self.tabs.addTab(self.sync_page, T("Synchronisation"))
         self.tabs.addTab(self._build_diagnostic_tab(), T("Diagnostic"))
 
         reset = QtWidgets.QPushButton(T("Valeurs par défaut"))
@@ -435,6 +445,118 @@ class SettingsDialog(QtWidgets.QDialog):
         )
         return page
 
+    # -- volet Synchronisation ----------------------------------------------
+
+    def _build_sync_tab(self) -> QtWidgets.QWidget:
+        page, form = self._page()
+        form.addRow(
+            self._hint(
+                T(
+                    "Garde le même carnet sur l'ordinateur et le téléphone, à travers "
+                    "un dépôt GitHub privé qui vous appartient. Laissez le dépôt vide "
+                    "pour que rien ne soit envoyé."
+                )
+            )
+        )
+
+        self.repository_edit = QtWidgets.QLineEdit()
+        self.repository_edit.setPlaceholderText(T("compte/nom"))
+        form.addRow(T("Dépôt du carnet"), self.repository_edit)
+
+        self.key_edit = QtWidgets.QLineEdit()
+        self.key_edit.setEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
+        form.addRow(T("Clé d'accès GitHub"), self.key_edit)
+
+        row = QtWidgets.QHBoxLayout()
+        self.access_button = QtWidgets.QPushButton(T("Tester"))
+        self.access_button.clicked.connect(self._test_access)
+        self.access_label = self._hint("")
+        row.addWidget(self.access_button)
+        row.addWidget(self.access_label, stretch=1)
+        form.addRow("", row)
+
+        steps = self._hint(
+            T(
+                "<b>La première fois</b><br>"
+                "1. Créez un dépôt <a style='color:{color}' href='{repository}'>sur GitHub</a>, en choisissant "
+                "<b>Private</b>.<br>"
+                "2. Créez une <a style='color:{color}' href='{key}'>clé d'accès</a>. Sous « Repository access », "
+                "choisissez <b>Only select repositories</b> et ce seul dépôt. Sous "
+                "« Permissions », ajoutez <b>Contents</b> avec <b>Read and write</b>.<br>"
+                "3. Copiez la clé ci-dessus. Une clé expire : il faudra alors en créer "
+                "une autre."
+            ).format(repository=NEW_REPOSITORY, key=NEW_KEY, color=theme.ACCENT)
+        )
+        steps.setOpenExternalLinks(True)
+        form.addRow(steps)
+        form.addRow(
+            self._hint(
+                T(
+                    "La clé est gardée dans le coffre de ce système, jamais avec les "
+                    "réglages ni dans le carnet."
+                )
+                if secret_store.protected()
+                else T(
+                    "Ce système n'a pas de coffre accessible : la clé sera gardée dans "
+                    "le fichier {path}, lisible par vous seul."
+                ).format(path=secret_store.key_file())
+            )
+        )
+        return page
+
+    def _repository(self) -> str:
+        """`compte/nom`, meme si l'adresse de la page du depot a ete collee."""
+        text = self.repository_edit.text().strip()
+        text = re.sub(r"^(https?://)?(www\.)?github\.com/", "", text)
+        return text.rstrip("/").removesuffix(".git")
+
+    def _key(self) -> str:
+        return "".join(self.key_edit.text().split())
+
+    def _test_access(self) -> None:
+        if self.access is not None and self.access.isRunning():
+            return
+        self.access_button.setEnabled(False)
+        self._say_access(T("Connexion en cours…"), theme.TEXT_MUTED)
+        self.access = AccessWorker(self._repository(), self._key(), parent=self)
+        self.access.succeeded.connect(
+            lambda: self._say_access(T("Le dépôt est privé et la clé fonctionne."), theme.GOOD)
+        )
+        self.access.failed.connect(lambda message: self._say_access(message, theme.WARN))
+        self.access.finished.connect(lambda: self.access_button.setEnabled(True))
+        self.access.start()
+
+    def _say_access(self, text: str, color: str) -> None:
+        self.access_label.setText(text)
+        self.access_label.setStyleSheet(f"color: {color};")
+
+    def _save_key(self) -> bool:
+        """Range la cle saisie; sans depot, elle n'a plus lieu d'etre gardee."""
+        key = self._key()
+        try:
+            if not self._repository():
+                if self.original.sync_repository:
+                    secret_store.delete()
+            elif key:
+                self.key_changed = True
+                if not secret_store.write(key) and secret_store.protected():
+                    QtWidgets.QMessageBox.information(
+                        self,
+                        T("Synchronisation"),
+                        T(
+                            "Le coffre du système a refusé la clé : elle est gardée dans "
+                            "le fichier {path}."
+                        ).format(path=secret_store.key_file()),
+                    )
+        except OSError as exc:
+            QtWidgets.QMessageBox.critical(
+                self,
+                T("Paramètres"),
+                T("Enregistrement impossible : {error}").format(error=exc),
+            )
+            return False
+        return True
+
     # -- volet Diagnostic ---------------------------------------------------
 
     def _build_diagnostic_tab(self) -> QtWidgets.QWidget:
@@ -512,6 +634,10 @@ class SettingsDialog(QtWidgets.QDialog):
         self.db_edit.setText(settings.db_path)
         self.export_edit.setText(settings.export_dir)
 
+        self.repository_edit.setText(settings.sync_repository)
+        if settings.sync_repository and secret_store.read():
+            self.key_edit.setPlaceholderText(T("déjà enregistrée ; laissez vide pour la garder"))
+
     def _collect(self) -> Settings:
         settings = self.draft.copy()
         settings.language = self.language_combo.currentData()
@@ -550,6 +676,7 @@ class SettingsDialog(QtWidgets.QDialog):
 
         settings.db_path = self.db_edit.text().strip()
         settings.export_dir = self.export_edit.text().strip()
+        settings.sync_repository = self._repository()
         return settings
 
     def _save(self) -> None:
@@ -567,6 +694,16 @@ class SettingsDialog(QtWidgets.QDialog):
                 T("Paramètres"),
                 T("La ppO2 d'avertissement doit rester sous la ppO2 critique."),
             )
+            return
+        if collected.sync_repository and not re.fullmatch(
+            r"[\w.-]+/[\w.-]+", collected.sync_repository
+        ):
+            self.tabs.setCurrentWidget(self.sync_page)
+            QtWidgets.QMessageBox.warning(
+                self, T("Paramètres"), T("Indiquez le dépôt sous la forme « compte/nom ».")
+            )
+            return
+        if not self._save_key():
             return
 
         self.needs_restart = any(
@@ -677,7 +814,9 @@ class SettingsDialog(QtWidgets.QDialog):
         self.test_label.setText(message)
         self.test_label.setStyleSheet(f"color: {theme.WARN};")
 
-    def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802
-        if self.probe is not None and self.probe.isRunning():
-            self.probe.wait(2000)
-        super().closeEvent(event)
+    def done(self, result: int) -> None:
+        """Fermeture, quelle qu'en soit la cause: un test en cours ne la retient pas."""
+        for worker in (self.probe, self.access):
+            if worker is not None and worker.isRunning():
+                let_go(worker, 200)
+        super().done(result)

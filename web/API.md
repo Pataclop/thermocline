@@ -1,0 +1,63 @@
+# Contrat entre la page et le carnet
+
+La même page (`web/`) sert partout. Elle parle au carnet, écrit en Python
+(`thermocline/mobile.py`), par l'une de deux plateformes :
+
+| Plateforme | Python | Câble |
+|---|---|---|
+| Application Android | Chaquopy, dans l'application | pilote série Android |
+| Navigateur (Mac, Linux, Windows, iPad, iPhone) | Pyodide, dans la page | Web Serial ou WebUSB, si le navigateur les a |
+
+## Commandes
+
+`call(nom, json) -> json`. La réponse est `{"ok": valeur}` ou
+`{"error": "phrase déjà traduite, à afficher telle quelle"}`.
+
+| Commande | Paramètres | Rend |
+|---|---|---|
+| `info` | | `version, language, dives` |
+| `dives` | | liste, la plus récente d'abord |
+| `dive` | `uid` | plongée complète : `form, position, cards, tables, profile, series, tissues, time_at_depth, limits` |
+| `save` | `uid, fields` | la plongée relue ; champs : `site buddy notes rating(0-5) training dive_number(0=auto) tank_volume pressure_start pressure_end` |
+| `hide` / `hidden` / `restore` | `uid` / / `serial, fingerprint` | masquage |
+| `join` / `separate` | `uids` / `uid` | réunion de deux enregistrements |
+| `suggestions` | | `site: [...], buddy: [...]` |
+| `sites` / `position` / `set_position` | / `site` / `site, lat, lon` | positions |
+| `overview` | | statistiques |
+| `settings` / `set_settings` | / `values` | réglages |
+| `import_csv` | `text` | `message, added, errors` |
+| `demo` / `clear_demo` | | plongées inventées |
+| `sync_start` / `sync_step` | `repository` / `status, body` | voir plus bas |
+| `sync_forget` | | à appeler quand on change de dépôt |
+
+Les couples de `series` sont `[seconde, valeur]`. `cards` : `key, label, value,
+hint, tone` (`warn`, `good`, `muted` ou vide).
+
+## Synchronisation
+
+`sync_start` rend `{"done": false, method, url, body}`. La page envoie cette
+requête avec l'en-tête `Authorization: Bearer <clé>` et **`cache: "no-store"`**,
+puis passe `status` et le corps JSON à `sync_step`, jusqu'à `{"done": true,
+message, changed, conflicts}`. Réseau absent : `status` vaut 0. La clé reste
+dans la page ou l'application : Python ne la voit jamais. Elle ne part que vers
+`https://api.github.com`.
+
+## Lecture de l'ordinateur
+
+`mobile.read_computer(link, full, progress)` bloque jusqu'à la fin. `link` a les
+méthodes `open()`, `close()`, `purge()`, `write(bytes)` et
+`read(size, timeout_ms)`, qui rend au plus `size` octets, ou rien si le délai
+passe. Réglages : 115200 bauds, 8 bits, parité **paire**, 1 stop, DTR et RTS
+relâchés.
+
+## Pont Android
+
+L'application expose `window.ThermoclineAndroid` :
+
+- `call(id, nom, json)` et `readComputer(id, full)` rendent la main aussitôt ;
+  la réponse arrive par `window.thermoclineReply(id, json)` (json : texte) ;
+- l'avancement arrive par `window.thermoclineProgress(texte)` ;
+- un câble branché est annoncé par `window.thermoclineCable(true|false)` ;
+- `getSecret(nom)` / `setSecret(nom, valeur)` gardent la clé d'accès.
+
+Toutes les commandes Python passent par un seul et même fil.

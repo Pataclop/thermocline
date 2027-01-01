@@ -158,6 +158,20 @@ class Settings:
     db_path: str = ""
     """Vide = base par defaut dans le dossier de l'application."""
     export_dir: str = ""
+    print_format: str = "A5R"
+    """Dernier format d'impression choisi: `A6`, `A5R` (A5 réduit), `A5` ou `A4`."""
+    print_paper: str = "A4"
+    """Feuille mise dans l'imprimante; plusieurs fiches y tiennent parfois."""
+
+    print_design: str = "aquarelle"
+    """Dernier design de fiche choisi (voir `sheet.DESIGNS`)."""
+    print_speed: bool = True
+    print_map: bool = True
+
+    # -- synchronisation
+    sync_repository: str = ""
+    """Depot GitHub prive du carnet, `compte/nom`; vide = pas de synchronisation.
+    La cle d'acces n'est pas ici: voir `secret_store.py`."""
 
     # -- champs non exposes dans la boite de dialogue
     last_port: str = ""
@@ -223,9 +237,10 @@ class Settings:
         return target
 
     def reset(self) -> Settings:
-        """Remet tout aux valeurs d'usine, sauf le chemin de la base."""
+        """Remet tout aux valeurs d'usine, sauf l'endroit ou vit le carnet."""
         fresh = Settings()
         fresh.db_path = self.db_path
+        fresh.sync_repository = self.sync_repository
         return fresh
 
     def copy(self) -> Settings:

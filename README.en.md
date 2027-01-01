@@ -5,8 +5,8 @@
 # Thermocline
 
 **A local dive logbook for Mares dive computers.**
-Plug in the cable, import, analyse. No account, no online service: everything
-stays on your machine.
+Plug in the cable, import, analyse. Your logbook stays on your machine, and
+reaches your phone if you want it to, through your own private repository.
 
 [**Version française →**](README.md)
 
@@ -30,6 +30,7 @@ stays on your machine.
 - [Tank and consumption](#tank-and-consumption)
 - [Tissue saturation](#tissue-saturation)
 - [Hidden dives](#hidden-dives)
+- [Phone, tablet and synchronisation](#phone-tablet-and-synchronisation)
 - [Data, exports and portable mode](#data-exports-and-portable-mode)
 - [Command line](#command-line)
 - [When it does not work](#when-it-does-not-work)
@@ -141,7 +142,7 @@ Hovering a chart explains what the curves show and what the thresholds mean.
 
 ## Settings
 
-**Tools › Settings** (`Ctrl+,`) — six panes.
+**Tools › Settings** (`Ctrl+,`) — seven panes.
 
 ![Settings · Dive computer](docs/en/parametres-ordinateur.png)
 
@@ -183,6 +184,10 @@ warnings: they change neither the computer's data nor its decompression.
 
 ### Data
 Where the dive database and the export folder live.
+
+### Sync
+The private logbook repository and its access token: see
+[Phone, tablet and synchronisation](#phone-tablet-and-synchronisation).
 
 ### Diagnostics
 Versions, paths, detected ports. This is what to copy into a request for help.
@@ -239,6 +244,42 @@ toolbar restores it, after which "Re-read everything" brings it back.
 
 ---
 
+## Phone, tablet and synchronisation
+
+The same logbook can be read and completed away from the computer:
+
+| Device | How | Synchronised logbook | Cable reading |
+|---|---|---|---|
+| **Android phone or tablet** | Android application, or the web page | yes | yes, with the application and a USB adapter |
+| **iPad, iPhone** | [web page](https://pataclop.github.io/thermocline/), to add to the home screen | yes | **no**: Apple does not let a page talk to a USB port |
+| **Another computer** | this program, or the [web page](https://pataclop.github.io/thermocline/) | yes | yes; from the page, only with a browser that supports serial ports, such as Chrome or Edge |
+
+Synchronisation is **optional**, and nothing is sent until you set it up. It goes
+through a **private GitHub repository that belongs to you**: there is no Thermocline
+server. You need a GitHub account, which is free.
+
+1. Create a [new repository](https://github.com/new), choosing **Private**. A public
+   repository is refused, because everyone could see your dives.
+2. Create an [access token](https://github.com/settings/personal-access-tokens/new).
+   Under "Repository access", choose **Only select repositories** and that repository
+   alone; under "Permissions", add **Contents** with **Read and write**.
+3. In **Settings › Sync**, enter the repository (`account/name`) and the token, then
+   **Test**. Do the same on each device, ideally with one token per device: you can
+   then revoke one without touching the others.
+
+After that it runs on its own: on opening, a few seconds after a change, and on
+quitting. The **Synchronise** button starts it right away. Without a network the
+logbook works as usual and catches up later. If two devices changed the comment of
+the same dive, both texts are kept.
+
+The repository holds the profiles, notes, names and site positions. Demo mode dives
+are not sent. The token is kept in the system's credential store (Windows Credential
+Manager, macOS keychain, secret service on Linux); failing that, in a `github.key`
+file readable only by you, next to the settings. Tokens expire: create another one
+when GitHub rejects it.
+
+---
+
 ## Data, exports and portable mode
 
 - Default database: `~/.thermocline/dives.sqlite`. A logbook left by an earlier
@@ -250,6 +291,26 @@ toolbar restores it, after which "Re-read everything" brings it back.
 - **Export profile**: every computed series of the displayed dive — depth,
   temperature, gas, rate, ppO2, CNS, OTU, EAD, pressure, ceiling,
   supersaturation.
+- **Print** (`Ctrl+P`, or right-click a dive): six colour designs
+  (Watercolour, Lagoon, Abyss, Retro, Tide, Big blue) or a classic black-on-white
+  sheet, with no filled areas to save ink. All show the key figures, the profile,
+  the temperature, the ascent rate (optional), plus a blank area for a stamp. Small A5 (13.2 × 19 cm)
+  by default, A6, A5 and A4 available, on paper or as a PDF. One A4 page holds
+  two A5 sheets, small or not, or four A6 sheets. Colour sheets gain a globe and a
+  map of the surroundings when the position of the site is known.
+- **Place a site**: the "Map…" button of the Logbook tab, or "Place the site…" in
+  the print preview, opens an OpenStreetMap map. One click places the site, for all
+  its dives. The application then asks OpenStreetMap for the map on screen and the
+  surroundings of the chosen point, without sending the site name or anything from
+  the logbook. When a site was placed on another device, its surroundings are
+  requested the same way after synchronising. Apart from maps and synchronisation,
+  the application never goes online.
+- **Number**: set your own dive number in the Logbook tab and the next dives
+  carry on from it. Dives marked as training
+  (pit, pool…) do not count and get a decimal (6.1). Or right-click a
+  selection to number it in sequence.
+- **Join**: did an ascent drill split the dive in two? Select the recordings,
+  right-click, "Join into a single dive". Reversible.
 - **Import a CSV**: takes back a logbook exported from this application or from
   another one, letting you choose which dives to add.
 
@@ -261,7 +322,8 @@ completed on opening, with no loss.
 Put an empty file named `portable.txt` next to the executable: the database and
 settings are then kept in a `donnees` subfolder in the same place. Enough to
 carry the logbook on a USB stick, or to use it on a machine where the home
-folder is locked down.
+folder is locked down. The synchronisation token does not follow: enter it once on
+each machine.
 
 ---
 
@@ -334,7 +396,7 @@ python tools/build.py
 python -m unittest discover -s tests -t .
 ```
 
-92 tests, with no hardware and no display. `tests/test_protocol.py` replays the
+Nearly 190 tests, with no hardware and no display. `tests/test_protocol.py` replays the
 byte-by-byte dialogue against fake in-memory dive computers — all three
 families, packet splitting, recovery from a corrupted frame, walking the ring
 buffer including wrap-around, reassembling segmented Genius objects, stopping on
@@ -385,10 +447,16 @@ thermocline/
   config.py          preferences, portable mode, diagnostics
   i18n.py            translation machinery
   translations.py    French → English catalogue
+  places.py          site positions and map data
+  sheet.py           contents and formats of the printed sheet
   dates.py           dates spelled out, without relying on the locale
   importer.py        import orchestration
+  sync.py            synchronisation with the private repository
+  secret_store.py    access token, in the system's credential store
+  mobile.py          the logbook for the web page and Android
   cli.py             command line
   ui/                PyQt6 + pyqtgraph interface
+  ui/sheets/         colour sheet designs, globe and map
 tools/
   build.py           executable build
   make_icon.py       icon drawing
@@ -404,6 +472,10 @@ tools/
 [libdivecomputer](https://libdivecomputer.org/), published under **LGPL 2.1**.
 This work derives from them, so the project is distributed under the
 [same licence](LICENSE).
+
+Printed maps: land from [Natural Earth](https://www.naturalearthdata.com/) (public
+domain), surroundings © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+contributors (ODbL).
 
 Thanks to Jef Driesen and the libdivecomputer contributors, without whose
 reverse-engineering none of this would be readable.

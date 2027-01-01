@@ -44,3 +44,12 @@ desktop.ini
 .idea/
 *.swp
 *~
+
+# Android : tout se refabrique, et aucune clé n'entre dans le dépôt.
+android/.gradle/
+android/.kotlin/
+android/local.properties
+*.jks
+*.keystore
+*.apk
+*.aab

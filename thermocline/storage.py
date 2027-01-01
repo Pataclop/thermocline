@@ -18,7 +18,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
@@ -28,7 +28,10 @@ from .models import DeviceInfo, Dive, DiveMode, GasMix, Sample
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 6
+
+#: Au-dela, deux enregistrements sont deux plongees (secondes).
+MAX_JOIN_GAP = 3600
 
 #: Emplacement de la base: dossier de l'application, ou celui de l'ancienne
 #: version si un carnet y dort encore.
@@ -93,6 +96,9 @@ CREATE TABLE IF NOT EXISTS dives (
     pressure_end    REAL DEFAULT {DEFAULT_PRESSURE_END},
     tank_edited     INTEGER DEFAULT 0,
     tank_source     TEXT DEFAULT 'default',
+    dive_number     INTEGER,
+    training        INTEGER DEFAULT 0,
+    joined_to       TEXT,
     imported_at     TEXT NOT NULL,
     raw             BLOB,
     UNIQUE (device_serial, fingerprint)
@@ -138,6 +144,9 @@ MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("pressure_end", f"REAL DEFAULT {DEFAULT_PRESSURE_END}"),
     ("tank_edited", "INTEGER DEFAULT 0"),
     ("tank_source", "TEXT DEFAULT 'default'"),
+    ("dive_number", "INTEGER"),
+    ("training", "INTEGER DEFAULT 0"),
+    ("joined_to", "TEXT"),
 )
 
 
@@ -169,6 +178,26 @@ class DiveSummary:
     device_serial: str = ""
     fingerprint: str = ""
     salinity: str = "salt"
+    dive_number: int | None = None
+    """Numero saisi par le plongeur; les plongees suivantes continuent a partir de la."""
+    training: bool = False
+    """Fosse ou piscine: gardee dans la liste, mais pas comptee comme plongee."""
+    fraction: int = 0
+    """Rang d'une fosse depuis la derniere vraie plongee: le 2 de `6.2`."""
+
+    parts: int = 1
+    """Nombre d'enregistrements de l'ordinateur joints en cette plongee."""
+    surface: int = 0
+    """Temps en surface entre ces enregistrements (s), hors de `duration`."""
+
+    @property
+    def ended_at(self) -> _dt.datetime:
+        return self.started_at + _dt.timedelta(seconds=self.duration + self.surface)
+
+    @property
+    def number_text(self) -> str:
+        """`12`, ou `12.1` pour une fosse faite apres la plongee 12."""
+        return f"{self.number}.{self.fraction}" if self.training else str(self.number)
 
     @property
     def duration_label(self) -> str:
@@ -448,8 +477,13 @@ class Database:
         tank_volume: float | None = None,
         pressure_start: float | None = None,
         pressure_end: float | None = None,
+        dive_number: int | None = None,
+        training: bool | None = None,
     ) -> None:
-        """Met a jour les champs saisis par le plongeur."""
+        """Met a jour les champs saisis par le plongeur.
+
+        `None` laisse un champ tel quel; `dive_number=0` retire le numero.
+        """
         updates: dict[str, object | None] = {
             "site": site,
             "buddy": buddy,
@@ -460,6 +494,10 @@ class Database:
             "pressure_end": pressure_end,
         }
         pairs = {key: value for key, value in updates.items() if value is not None}
+        if dive_number is not None:
+            pairs["dive_number"] = dive_number or None
+        if training is not None:
+            pairs["training"] = int(training)
         if not pairs:
             return
         # Des que le bloc est saisi, la fiche cesse d'afficher une hypothese.
@@ -472,6 +510,58 @@ class Database:
                 f"UPDATE dives SET {assignments} WHERE uid = ?", (*pairs.values(), uid)
             )
 
+    def number_dives(self, uids: Iterable[str], first: int) -> None:
+        """Numerote des plongees a la suite, dans l'ordre donne."""
+        with self.conn:
+            self.conn.executemany(
+                "UPDATE dives SET dive_number = ? WHERE uid = ?",
+                [(first + rank, uid) for rank, uid in enumerate(uids)],
+            )
+
+    # -- jonction -----------------------------------------------------------
+
+    def join_dives(self, uids: Iterable[str]) -> str | None:
+        """Reunit plusieurs enregistrements en une seule plongee.
+
+        L'ordinateur ferme la plongee apres trois minutes en surface: une
+        remontee d'exercice la coupe en deux. Les enregistrements restent
+        intacts en base, `separate_dive` les rend. Renvoie l'identifiant de la
+        plongee obtenue, ou None s'il n'y a rien a joindre ou si plus de
+        `MAX_JOIN_GAP` les separe.
+        """
+        wanted = set(uids)
+        chosen = [row for row in self.list_dives("asc") if row.uid in wanted]
+        if len(chosen) < 2:
+            return None
+        for previous, current in zip(chosen, chosen[1:]):
+            if (current.started_at - previous.ended_at).total_seconds() > MAX_JOIN_GAP:
+                return None
+        first = chosen[0]
+        notes = "\n".join(row.notes for row in chosen if row.notes)
+        with self.conn:
+            for row in chosen[1:]:
+                self.conn.execute(
+                    "UPDATE dives SET joined_to = ? WHERE uid = ? OR joined_to = ?",
+                    (first.uid, row.uid, row.uid),
+                )
+            self.conn.execute(
+                "UPDATE dives SET notes = ? WHERE uid = ?", (notes, first.uid)
+            )
+        return first.uid
+
+    def separate_dive(self, uid: str) -> None:
+        """Annule `join_dives`: chaque enregistrement redevient une plongee."""
+        with self.conn:
+            self.conn.execute(
+                "UPDATE dives SET joined_to = NULL WHERE joined_to = ?", (uid,)
+            )
+
+    def _joined_uids(self, uid: str) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT uid FROM dives WHERE joined_to = ? ORDER BY started_at", (uid,)
+        ).fetchall()
+        return [row["uid"] for row in rows]
+
     # -- masquage -----------------------------------------------------------
 
     def hide_dive(self, uid: str) -> bool:
@@ -481,6 +571,8 @@ class Database:
         d'occasion: elles restent dans la memoire de l'appareil, mais l'import
         ne les reprendra plus.
         """
+        for part in self._joined_uids(uid):
+            self.hide_dive(part)
         row = self.conn.execute(
             """
             SELECT device_serial, fingerprint, started_at, max_depth, duration, site
@@ -549,6 +641,8 @@ class Database:
 
     def delete_dive(self, uid: str) -> None:
         """Supprime une plongee sans interdire sa reimportation."""
+        for part in self._joined_uids(uid):
+            self.delete_dive(part)
         with self.conn:
             self.conn.execute("DELETE FROM samples WHERE dive_uid = ?", (uid,))
             self.conn.execute("DELETE FROM dives WHERE uid = ?", (uid,))
@@ -590,23 +684,41 @@ class Database:
         return {row["fingerprint"] for row in rows}
 
     def list_dives(self, order: str = "desc") -> list[DiveSummary]:
-        """Renvoie les resumes; `number` est le rang chronologique (1 = 1re)."""
+        """Renvoie les resumes, numerotes par `assign_numbers`."""
         direction = "DESC" if order.lower() == "desc" else "ASC"
         rows = self.conn.execute(
             f"""
             SELECT uid, device_serial, fingerprint, started_at, mode, duration,
                    max_depth, avg_depth, temp_min, temp_max, gasmixes, site,
                    buddy, notes, rating, salinity, tank_volume, pressure_start,
-                   pressure_end, tank_edited, tank_source,
-                   ROW_NUMBER() OVER (ORDER BY started_at ASC) AS number
+                   pressure_end, tank_edited, tank_source, dive_number,
+                   training, joined_to
             FROM dives
             ORDER BY started_at {direction}
             """
         ).fetchall()
-        return [self._summary_from_row(row) for row in rows]
+        summaries = [
+            self._summary_from_row(row) for row in rows if row["joined_to"] is None
+        ]
+        by_uid = {summary.uid: summary for summary in summaries}
+        parts = [row for row in rows if row["joined_to"] in by_uid]
+        for row in sorted(parts, key=lambda row: row["started_at"]):
+            _absorb(by_uid[row["joined_to"]], self._summary_from_row(row))
+        assign_numbers(sorted(summaries, key=lambda summary: summary.started_at))
+        return summaries
 
     def load_dive(self, uid: str) -> Dive | None:
         """Recharge une plongee complete, profil inclus."""
+        dive = self._load_record(uid)
+        if dive is not None:
+            for part_uid in self._joined_uids(uid):
+                part = self._load_record(part_uid)
+                if part is not None:
+                    _append_record(dive, part)
+        return dive
+
+    def _load_record(self, uid: str) -> Dive | None:
+        """Un enregistrement de l'ordinateur, sans ceux qui lui sont joints."""
         row = self.conn.execute("SELECT * FROM dives WHERE uid = ?", (uid,)).fetchone()
         if row is None:
             return None
@@ -664,7 +776,8 @@ class Database:
                    SUM(d.sample_interval) AS seconds
             FROM samples s
             JOIN dives d ON d.uid = s.dive_uid
-            WHERE s.depth >= 0.5
+            JOIN dives main ON main.uid = COALESCE(d.joined_to, d.uid)
+            WHERE s.depth >= 0.5 AND COALESCE(main.training, 0) = 0
             GROUP BY slot
             ORDER BY slot
             """,
@@ -675,7 +788,7 @@ class Database:
     def _summary_from_row(self, row: sqlite3.Row) -> DiveSummary:
         return DiveSummary(
             uid=row["uid"],
-            number=row["number"],
+            number=0,
             started_at=_dt.datetime.fromisoformat(row["started_at"]),
             mode=DiveMode(row["mode"]),
             duration=row["duration"],
@@ -696,6 +809,8 @@ class Database:
             device_serial=row["device_serial"],
             fingerprint=row["fingerprint"],
             salinity=row["salinity"] or "salt",
+            dive_number=row["dive_number"],
+            training=bool(row["training"]),
         )
 
     # -- import -------------------------------------------------------------
@@ -721,19 +836,85 @@ class Database:
         return result
 
     def _summary_of(self, uid: str) -> DiveSummary | None:
-        row = self.conn.execute(
-            """
-            SELECT uid, device_serial, fingerprint, started_at, mode, duration,
-                   max_depth, avg_depth, temp_min, temp_max, gasmixes, site,
-                   buddy, notes, rating, salinity, tank_volume, pressure_start,
-                   pressure_end, tank_edited, tank_source,
-                   (SELECT COUNT(*) FROM dives d2 WHERE d2.started_at <= d.started_at)
-                       AS number
-            FROM dives d WHERE uid = ?
-            """,
-            (uid,),
-        ).fetchone()
-        return self._summary_from_row(row) if row else None
+        return next((row for row in self.list_dives() if row.uid == uid), None)
+
+
+def _surface_gap(end: _dt.datetime, start: _dt.datetime) -> int:
+    """Secondes entre deux enregistrements; les dates ne sont qu'a la minute pres."""
+    return max(int((start - end).total_seconds()), 0)
+
+
+def _absorb(main: DiveSummary, part: DiveSummary) -> None:
+    """Ajoute au resume `main` l'enregistrement `part`, qui le suit."""
+    total = main.duration + part.duration
+    if main.avg_depth is not None and part.avg_depth is not None and total:
+        weighted = main.avg_depth * main.duration + part.avg_depth * part.duration
+        main.avg_depth = round(weighted / total, 1)
+    main.surface += _surface_gap(main.ended_at, part.started_at)
+    main.duration = total
+    main.max_depth = max(main.max_depth, part.max_depth)
+    lows = [t for t in (main.temp_min, part.temp_min) if t is not None]
+    highs = [t for t in (main.temp_max, part.temp_max) if t is not None]
+    main.temp_min = min(lows, default=None)
+    main.temp_max = max(highs, default=None)
+    main.gasmixes += [mix for mix in part.gasmixes if mix not in main.gasmixes]
+    main.parts += 1
+
+
+def _append_record(dive: Dive, part: Dive) -> None:
+    """Met bout a bout deux profils, avec un passage en surface entre les deux."""
+    gap = _surface_gap(dive.end_datetime, part.datetime)
+    end = dive.duration + dive.surface
+    offset = end + gap
+    samples = [sample for sample in dive.samples if sample.time <= end]
+    if gap and samples:
+        # Deux points suffisent a tracer la surface sans peser sur la moyenne.
+        edge = min(30, gap // 3)
+        temperature = samples[-1].temperature
+        mix = samples[-1].gasmix
+        samples += [
+            Sample(time=moment, depth=0.0, temperature=temperature, gasmix=mix)
+            for moment in sorted({end + edge, offset - edge})
+        ]
+    mixes = dive.gasmixes + [mix for mix in part.gasmixes if mix not in dive.gasmixes]
+    for sample in part.samples:
+        index = sample.gasmix
+        if index is not None and index < len(part.gasmixes):
+            index = mixes.index(part.gasmixes[index])
+        samples.append(replace(sample, time=sample.time + offset, gasmix=index))
+    lows = [t for t in (dive.temperature_min, part.temperature_min) if t is not None]
+    highs = [t for t in (dive.temperature_max, part.temperature_max) if t is not None]
+    dive.temperature_min = min(lows, default=None)
+    dive.temperature_max = max(highs, default=None)
+    dive.max_depth = max(dive.max_depth, part.max_depth)
+    dive.gasmixes = mixes
+    dive.samples = samples
+    dive.surface += gap
+    dive.duration += part.duration
+
+
+def assign_numbers(ordered: list[DiveSummary]) -> None:
+    """Numerote des plongees donnees de la plus ancienne a la plus recente.
+
+    Un numero saisi sert de point de depart: les plongees suivantes continuent,
+    et celles d'avant remontent jusqu'a lui. Les fosses et piscines ne font pas
+    avancer le compte, elles prennent une decimale (6.1, 6.2, puis 7).
+    """
+    counted = [row for row in ordered if not row.training]
+    current = 0
+    for rank, row in enumerate(counted):
+        if row.dive_number is not None:
+            current = max(row.dive_number - rank - 1, 0)
+            break
+    fraction = 0
+    for row in ordered:
+        if row.training:
+            fraction += 1
+            row.fraction = fraction
+        else:
+            current = current + 1 if row.dive_number is None else row.dive_number
+            fraction = row.fraction = 0
+        row.number = current
 
 
 def _decode_gasmixes(raw: str | None) -> list[GasMix]:

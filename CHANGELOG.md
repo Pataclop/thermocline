@@ -2,6 +2,68 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.2.0
+
+### Français
+
+- **Synchronisation** facultative du carnet entre l'ordinateur, le téléphone et la
+  tablette, par un dépôt GitHub privé qui vous appartient
+  (**Paramètres › Synchronisation**). Automatique à l'ouverture, après une modification
+  et en quittant, ou d'un clic sur « Synchroniser ». Les commentaires écrits sur deux
+  appareils sont tous les deux gardés, et la clé d'accès va dans le coffre du système.
+- **Application Android**, qui lit aussi l'ordinateur de plongée par câble, et
+  **[page web](https://pataclop.github.io/thermocline/)** pour tous les autres
+  appareils. Sur iPad et iPhone, le carnet est synchronisé, mais la lecture par câble
+  n'est pas possible.
+- Les fonds de carte des sites placés sur un autre appareil se téléchargent tout seuls.
+- **Impression d'une plongée** (`Ctrl+P`) : six designs en couleur (Aquarelle, Lagon,
+  Abysses, Rétro, Marée, Grand bleu) et une fiche classique en noir sur blanc, avec les
+  valeurs importantes et les courbes de profondeur, de température et de vitesse de remontée. A5 réduit
+  (13,2 × 19 cm) par défaut, A6, A5 et A4 au choix, sur papier ou en PDF, plusieurs fiches par feuille
+  si on veut, avec une place libre pour le tampon.
+- Sur les fiches en couleur, la courbe de profondeur prend la couleur de la
+  température, et un **globe** et une **carte** des alentours s'ajoutent quand la
+  position du site est connue. Vitesse de remontée et carte se décochent.
+- **Placer un site sur une carte** OpenStreetMap, d'un clic, depuis le carnet ou
+  l'aperçu avant impression.
+- La note d'une plongée va de 1 à 5, ou reste « non renseignée ».
+- **Numéro de plongée** personnel, facultatif, affiché et imprimé.
+- **Joindre** des enregistrements coupés par une remontée en surface en une
+  seule plongée, par clic droit ; réversible.
+- **Entraînements** (fosse, piscine…) gardés dans le carnet sans être comptés comme des
+  plongées : numéro à décimale (6.1), hors statistiques.
+- **Corrigé** : enregistrer une note ne fait plus passer le bloc supposé pour un
+  bloc saisi.
+
+### English
+
+- Optional **synchronisation** of the logbook between computer, phone and tablet,
+  through a private GitHub repository that belongs to you (**Settings › Sync**).
+  Automatic on opening, after a change and on quitting, or with a click on
+  "Synchronise". Comments written on two devices are both kept, and the access token
+  goes into the system's credential store.
+- **Android application**, which also reads the dive computer over a cable, and a
+  **[web page](https://pataclop.github.io/thermocline/)** for every other device. On
+  iPad and iPhone the logbook is synchronised, but cable reading is not possible.
+- Maps of sites placed on another device are downloaded on their own.
+- **Print a dive** (`Ctrl+P`): six colour designs (Watercolour, Lagoon, Abyss, Retro,
+  Tide, Big blue) and a classic black-on-white sheet, with the key figures and
+  the depth, temperature and ascent rate curves. Small A5
+  (13.2 × 19 cm) by default, A6, A5 and A4 available, on paper
+  or as a PDF, several sheets per page if wanted, with room for a stamp.
+- On colour sheets the depth curve is tinted by temperature, and a **globe** and a
+  **map** of the surroundings appear when the position of the site is known. Ascent
+  rate and map can be switched off.
+- **Place a site on a map** (OpenStreetMap) with one click, from the logbook or the
+  print preview.
+- A dive is rated from 1 to 5, or left "not rated".
+- Optional personal **dive number**, shown and printed.
+- **Join** recordings split by a trip to the surface into a single dive, by
+  right-click; reversible.
+- **Training dives** (pit, pool…) stay in the logbook without counting as dives: decimal
+  number (6.1), not in the statistics.
+- **Fixed**: saving a note no longer marks the assumed tank as entered.
+
 ## 1.1.0
 
 ### Français

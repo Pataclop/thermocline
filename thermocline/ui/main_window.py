@@ -5,18 +5,22 @@ from __future__ import annotations
 import csv
 import datetime as _dt
 import logging
+import re
+import time
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from .. import __version__, analytics, config, dates
-from ..analytics import LIMITS, DiveStats, Overview, pretty_duration
+from .. import __version__, analytics, config, dates, places, report, sheet
+from ..analytics import DiveStats, Overview, pretty_duration
 from ..csv_import import CsvFormatError, annotate_known, import_rows, parse_csv_file
 from ..i18n import T, count_label
 from ..models import Dive, Sample
-from ..storage import Database, DiveSummary, ImportResult, TankSource
+from ..storage import Database, DiveSummary, ImportResult
+from ..sync import SyncResult
 from ..transport import list_serial_ports
 from . import theme
 from .dialogs import CsvImportDialog, HiddenDivesDialog
+from .place_dialog import PlaceDialog, ZoneFiller
 from .plots import (
     SPEED_HISTOGRAM_TOOLTIP,
     TEMP_DEPTH_TOOLTIP,
@@ -37,9 +41,10 @@ from .plots import (
     ZoomBar,
     sync_cursors,
 )
+from .printing import PrintableDive, PrintDialog
 from .settings_dialog import SettingsDialog
 from .widgets import CardRow, KeyValueTable, SectionTitle, scrollable
-from .workers import ImportWorker
+from .workers import ImportWorker, SyncWorker, let_go
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +64,14 @@ COLUMNS: tuple[tuple[str, str], ...] = (
 #: Largeur initiale de chaque colonne, en pixels. La derniere est elastique.
 COLUMN_WIDTHS: tuple[int, ...] = (34, 98, 52, 48, 46, 78, 130)
 
+#: Rythme de la synchronisation automatique, en millisecondes.
+SYNC_START_MS = 1_500
+SYNC_DELAY_MS = 5_000
+"""Apres une saisie: le temps de finir la suivante."""
+SYNC_RETRY_MS = 300_000
+SYNC_CLOSE_S = 4.0
+"""Dernier envoi, fenetre deja fermee."""
+
 CONNECTION_HELP = """<b>Brancher un ordinateur Mares</b><br><br>
 1. Clipsez le câble USB Mares sur les contacts au dos de l'ordinateur.<br>
 2. Réveillez l'ordinateur en appuyant sur un bouton, et mettez-le en mode
@@ -76,7 +89,8 @@ CONNECTION_HELP = """<b>Brancher un ordinateur Mares</b><br><br>
 
 ABOUT_TEXT = """<b>Thermocline {version}</b><br><br>
 Carnet de plongée local pour les ordinateurs Mares.<br>
-Aucun compte, aucun service en ligne : tout reste sur cette machine.<br><br>
+Tout reste sur cette machine, sauf si vous activez la synchronisation avec
+votre propre dépôt GitHub privé.<br><br>
 Le décodage des données dérive de <b>libdivecomputer</b> (LGPL 2.1) ;
 ce projet est distribué sous la même licence.<br><br>
 Les calculs de saturation sont <b>indicatifs</b> et ne doivent jamais servir
@@ -100,6 +114,9 @@ class DiveTableModel(QtCore.QAbstractTableModel):
         self.beginResetModel()
         self._rows = rows
         self.endResetModel()
+
+    def uids(self) -> set[str]:
+        return {row.uid for row in self._rows}
 
     def summary_at(self, row: int) -> DiveSummary | None:
         return self._rows[row] if 0 <= row < len(self._rows) else None
@@ -167,7 +184,7 @@ class DiveTableModel(QtCore.QAbstractTableModel):
     def _display(row: DiveSummary, key: str) -> str:
         match key:
             case "number":
-                return str(row.number)
+                return row.number_text
             case "date":
                 return f"{row.started_at:%d/%m/%y %H:%M}"  # i18n: skip
             case "duration":
@@ -185,7 +202,7 @@ class DiveTableModel(QtCore.QAbstractTableModel):
     def _sort_value(row: DiveSummary, key: str):
         match key:
             case "number":
-                return row.number
+                return row.number + row.fraction / 1000
             case "date":
                 return row.started_at.timestamp()
             case "duration":
@@ -248,6 +265,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.db = db
         self.settings = settings or config.settings()
         self.worker: ImportWorker | None = None
+        self.sync_worker: SyncWorker | None = None
+        self._sync_manual = False
+        self._sync_pending = False
+        self._sync_stopped = False
+        self._import_waiting: bool | None = None
+        self._form_uid = ""
+        self._form_filled: dict[str, object] = {}
+        self._keep_typed = False
+        self._shown_position: tuple[float, float] | None = None
+        self._closed = False
         self.current: DiveSummary | None = None
         self.current_dive: Dive | None = None
         self.current_stats: DiveStats | None = None
@@ -266,6 +293,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self.gf_spin.setValue(self.settings.gradient_factor)
         self.reload()
 
+        self.zones = ZoneFiller(self)
+        self._sync_timer = QtCore.QTimer(self)
+        self._sync_timer.setSingleShot(True)
+        self._sync_timer.timeout.connect(lambda: self.start_sync())
+        self._reload_timer = QtCore.QTimer(self)
+        self._reload_timer.setSingleShot(True)
+        self._reload_timer.setInterval(500)
+        self._reload_timer.timeout.connect(self._reload_after_sync)
+        if self.settings.sync_repository:
+            self._sync_timer.start(SYNC_START_MS)
+
     # -- construction -------------------------------------------------------
 
     def _build_menus(self) -> None:
@@ -280,6 +318,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._action(carnet, T("Importer un CSV…"), self.import_csv)
         self._action(carnet, T("Exporter le carnet…"), self.export_csv, shortcut="Ctrl+E")
         self._action(carnet, T("Exporter le profil…"), self.export_profile_csv)
+        carnet.addSeparator()
+        self._action(carnet, T("Imprimer…"), lambda: self.print_dives(), shortcut="Ctrl+P")
+        carnet.addSeparator()
+        self._action(carnet, T("Synchroniser"), lambda: self.start_sync(manual=True))
         carnet.addSeparator()
         self._action(carnet, T("Quitter"), self.close, shortcut="Ctrl+Q")
 
@@ -317,7 +359,10 @@ class MainWindow(QtWidgets.QMainWindow):
 
         bar.addWidget(QtWidgets.QLabel(T("Port  ")))
         self.port_combo = QtWidgets.QComboBox()
-        self.port_combo.setMinimumWidth(250)
+        # Etroit, pour que « Paramètres » reste visible; la liste, elle, s'ouvre en grand.
+        self.port_combo.setFixedWidth(150)
+        self.port_combo.view().setMinimumWidth(320)
+        self.port_combo.currentTextChanged.connect(self.port_combo.setToolTip)
         bar.addWidget(self.port_combo)
 
         refresh = QtGui.QAction(T("Rafraîchir"), self)
@@ -354,6 +399,14 @@ class MainWindow(QtWidgets.QMainWindow):
         import_csv_button.clicked.connect(self.import_csv)
         bar.addWidget(import_csv_button)
 
+        self.sync_button = QtWidgets.QPushButton(T("Synchroniser"))
+        self.sync_button.setToolTip(
+            T("Échange les plongées et les notes avec vos autres appareils, à travers "
+              "votre dépôt GitHub privé")
+        )
+        self.sync_button.clicked.connect(lambda: self.start_sync(manual=True))
+        bar.addWidget(self.sync_button)
+
         spacer = QtWidgets.QWidget()
         # Sans fond transparent, l'espaceur se peint comme un champ vide.
         spacer.setObjectName("toolbarSpacer")
@@ -380,6 +433,14 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         profile_export.clicked.connect(self.export_profile_csv)
         bar.addWidget(profile_export)
+
+        print_button = QtWidgets.QPushButton(T("Imprimer"))
+        print_button.setToolTip(
+            T("Imprimer la fiche de la plongée sélectionnée, en noir sur blanc "
+            "(A6, A5 ou A4)")
+        )
+        print_button.clicked.connect(lambda: self.print_dives())
+        bar.addWidget(print_button)
 
         settings_button = QtWidgets.QPushButton(T("Paramètres"))
         settings_button.setToolTip(
@@ -804,11 +865,45 @@ class MainWindow(QtWidgets.QMainWindow):
         form = QtWidgets.QFormLayout(form_box)
         form.setSpacing(8)
 
+        self.number_spin = QtWidgets.QSpinBox()
+        self.number_spin.setRange(0, 99999)
+        self.number_spin.setSpecialValueText(T("automatique"))
+        self.number_spin.setToolTip(
+            T("Votre numéro de plongée, affiché dans la liste et imprimé sur la "
+            "fiche. Les plongées suivantes continuent à partir de lui. Sur "
+            "« automatique », c'est le numéro qui suit la plongée précédente.")
+        )
         self.site_edit = QtWidgets.QLineEdit()
+        self.place_button = QtWidgets.QPushButton(T("Carte…"))
+        self.place_button.setToolTip(
+            T("Place le site sur une carte, pour l'imprimer sur la fiche. "
+              "Demande une connexion à Internet.")
+        )
+        self.place_button.clicked.connect(self.place_current_site)
+        site_row = QtWidgets.QHBoxLayout()
+        site_row.addWidget(self.site_edit, stretch=1)
+        site_row.addWidget(self.place_button)
+        self.training_check = QtWidgets.QCheckBox(
+            T("Entraînement : ne pas compter comme une plongée")
+        )
+        self.training_check.setToolTip(
+            T("Reste dans la liste et s'imprime, avec un numéro à décimale (6.1), "
+            "mais ne compte ni dans la numérotation ni dans les statistiques.")
+        )
+        self.training_check.toggled.connect(self.number_spin.setDisabled)
+        self.site_edit.textEdited.connect(self._suggest_training)
+        self.position_label = QtWidgets.QLabel()
+        self.position_label.setObjectName("subtitle")
+        self.position_label.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.site_edit.textChanged.connect(self._show_position)
         self.buddy_edit = QtWidgets.QLineEdit()
         self.rating_spin = QtWidgets.QSpinBox()
         self.rating_spin.setRange(0, 5)
         self.rating_spin.setSuffix(" / 5")
+        self.rating_spin.setSpecialValueText(T("non renseignée"))
+        self.rating_spin.setToolTip(T("De 1 à 5, ou rien si vous ne notez pas la plongée."))
         self.notes_edit = QtWidgets.QTextEdit()
         self.notes_edit.setMinimumHeight(160)
 
@@ -823,7 +918,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.end_spin.setRange(0, 400)
         self.end_spin.setSuffix(T(" bar"))
 
-        form.addRow(T("Site"), self.site_edit)
+        form.addRow(T("Numéro"), self.number_spin)
+        form.addRow(T("Site"), site_row)
+        form.addRow("", self.position_label)
+        form.addRow("", self.training_check)
         form.addRow(T("Binôme"), self.buddy_edit)
         form.addRow(T("Note"), self.rating_spin)
         form.addRow(T("Bloc"), self.tank_spin)
@@ -871,6 +969,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.progress = QtWidgets.QProgressBar()
         self.progress.setMaximumWidth(220)
         self.progress.setVisible(False)
+        self.sync_label = QtWidgets.QLabel()
+        self.sync_label.setObjectName("subtitle")
+        self.sync_label.setMinimumWidth(1)  # un long message ne doit pas elargir la fenetre
+        self.status.addPermanentWidget(self.sync_label)
         self.status.addPermanentWidget(self.progress)
         self.status.showMessage(T("Prêt."))
 
@@ -902,6 +1004,13 @@ class MainWindow(QtWidgets.QMainWindow):
             if rows
             else T("Base vide")
         )
+        training = sum(row.training for row in rows)
+        if training:
+            label = count_label(
+                len(rows) - training, "{count} plongée", "{count} plongées"
+            ) + count_label(
+                training, " · {count} entraînement", " · {count} entraînements"
+            )
         hidden = self.db.hidden_count()
         if hidden:
             label += count_label(hidden, " · {count} masquée", " · {count} masquées")
@@ -924,6 +1033,11 @@ class MainWindow(QtWidgets.QMainWindow):
             if self.proxy.data(index, UID_ROLE) == uid:
                 self.table.setCurrentIndex(index)
                 return
+        if self._keep_typed and self.search.text() and uid in self.model.uids():
+            # Renommee ailleurs, la plongee affichee ne passe plus le filtre.
+            self.search.clear()
+            self._select_uid(uid)
+            return
         if self.proxy.rowCount():
             self.table.setCurrentIndex(self.proxy.index(0, 0))
 
@@ -935,6 +1049,12 @@ class MainWindow(QtWidgets.QMainWindow):
         summary = self.model.summary_at(self.proxy.mapToSource(current).row())
         if summary is None:
             return
+        if (
+            self._keep_typed
+            and summary == self.current
+            and places.position(summary.site) == self._shown_position
+        ):
+            return  # rien de neuf: le zoom et la saisie restent en place
         self.current = summary
         self.current_dive = self.db.load_dive(summary.uid)
         if self.current_dive is None:
@@ -976,11 +1096,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.current_stats = stats
         samples = analytics.effective_samples(dive)
 
-        title = summary.site or T("Plongée n° {number}").format(number=summary.number)
+        title = sheet.title(summary)
         subtitle = (
             T("{long_datetime} · {label} · {water} · un point toutes les {sample_interval} s").format(long_datetime=dates.long_datetime(summary.started_at), label=dive.mode.label, water=T('eau douce') if dive.salinity == 'fresh' else T('eau de mer'), sample_interval=dive.sample_interval)
         )
-        self.dive_title.set_text(f"#{summary.number} · {title}", subtitle)
+        self._shown_position = found = places.position(summary.site)
+        if found:
+            subtitle += f" · {places.coordinates(*found)}"
+        self.dive_title.set_text(f"#{summary.number_text} · {title}", subtitle)
 
         self._fill_cards(summary, dive, stats)
         self._fill_plots(dive, samples, stats)
@@ -990,86 +1113,10 @@ class MainWindow(QtWidgets.QMainWindow):
     def _fill_cards(
         self, summary: DiveSummary, dive: Dive, stats: DiveStats
     ) -> None:
-        self.dive_cards.set(
-            "max_depth",
-            f"{stats.max_depth:.1f} m",
-            T("atteinte à {pretty_duration}").format(pretty_duration=pretty_duration(stats.time_to_max_depth)),
-        )
-        self.dive_cards.set(
-            "duration",
-            pretty_duration(stats.duration) if stats.duration else "-",
-            T("fond {pretty_duration}").format(pretty_duration=pretty_duration(stats.bottom_time)) if stats.bottom_time else "",
-        )
-        self.dive_cards.set(
-            "avg_depth", f"{stats.avg_depth:.1f} m", T("médiane {median_depth:.1f} m").format(median_depth=stats.median_depth)
-        )
-        self.dive_cards.set(
-            "temp",
-            f"{stats.temp_min:.1f} °C" if stats.temp_min is not None else "-",
-            T("max {temp_max:.1f} °C").format(temp_max=stats.temp_max) if stats.temp_max is not None else "",
-        )
-        self.dive_cards.set(
-            "ascent",
-            T("{ascent_rate_max:.1f} m/min").format(ascent_rate_max=stats.ascent_rate_max),
-            T("{duration} au-delà de {limit:.0f} m/min").format(
-                duration=pretty_duration(stats.fast_ascent_seconds),
-                limit=LIMITS.ascent_limit,
-            )
-            if stats.fast_ascent_seconds
-            else T("dans la limite"),
-            theme.WARN if stats.ascent_rate_max > LIMITS.ascent_limit else theme.GOOD,
-        )
-        self.dive_cards.set(
-            "safety",
-            pretty_duration(stats.safety_stop_seconds)
-            if stats.safety_stop_seconds
-            else T("aucun"),
-            "",
-            theme.GOOD if stats.safety_stop_seconds >= 180 else theme.TEXT_MUTED,
-        )
-
-        self.dive_cards2.set(
-            "gas",
-            dive.gas_label,
-            T("{gas_switches} changement(s)").format(gas_switches=stats.gas_switches) if stats.gas_switches else "",
-        )
-        self.dive_cards2.set(
-            "ppo2",
-            T("{max_ppo2:.2f} bar").format(max_ppo2=stats.max_ppo2) if stats.max_ppo2 else "-",
-            T("{duration} au-delà de {limit:g} bar").format(
-                duration=pretty_duration(stats.mod_exceeded_seconds),
-                limit=LIMITS.ppo2_warn,
-            )
-            if stats.mod_exceeded_seconds
-            else "",
-            theme.WARN if stats.max_ppo2 > LIMITS.ppo2_warn else theme.GOOD,
-        )
-        self.dive_cards2.set("cns", f"{stats.cns:.1f} %" if stats.cns else "-")
-        self.dive_cards2.set("otu", f"{stats.otu:.0f}" if stats.otu else "-")
-        self.dive_cards2.set(
-            "ead", f"{stats.ead_max:.1f} m" if stats.ead_max is not None else "-"
-        )
-        measured = summary.tank_source in (TankSource.USER.value, TankSource.DEVICE.value)
-        if stats.sac and summary.tank_source == TankSource.DEVICE.value:
-            sac_hint = T("{used:.0f} L, pressions mesurées").format(used=stats.gas_used)
-        elif stats.sac and measured:
-            sac_hint = T("{used:.0f} L consommés").format(used=stats.gas_used)
-        elif stats.sac:
-            sac_hint = T(
-                "supposé {volume:.0f} L, {start:.0f}→{end:.0f} bar"
-            ).format(
-                volume=summary.tank_volume,
-                start=summary.pressure_start,
-                end=summary.pressure_end,
-            )
-        else:
-            sac_hint = T("à saisir dans le Carnet")
-        self.dive_cards2.set(
-            "sac",
-            T("{sac:.1f} L/min").format(sac=stats.sac) if stats.sac else "-",
-            sac_hint,
-            None if measured else theme.TEXT_MUTED,
-        )
+        colors = {"warn": theme.WARN, "good": theme.GOOD, "muted": theme.TEXT_MUTED}
+        rows = (self.dive_cards, self.dive_cards2)
+        for index, card in enumerate(report.cards(summary, dive, stats)):
+            rows[index // 6].set(card.key, card.value, card.hint, colors.get(card.tone))
 
     def _fill_plots(
         self, dive: Dive, samples: list[Sample], stats: DiveStats
@@ -1098,153 +1145,59 @@ class MainWindow(QtWidgets.QMainWindow):
         self.temp_depth_plot.show_points(stats.temp_vs_depth)
 
     def _fill_form(self, summary: DiveSummary) -> None:
-        self.site_edit.setText(summary.site)
-        self.buddy_edit.setText(summary.buddy)
-        self.notes_edit.setPlainText(summary.notes)
-        self.rating_spin.setValue(summary.rating)
-        self.tank_spin.setValue(summary.tank_volume)
-        self.start_spin.setValue(summary.pressure_start)
-        self.end_spin.setValue(summary.pressure_end)
+        typed = self._typed() if self._keep_typed and summary.uid == self._form_uid else {}
+        notes_before = self._form_filled.get("notes")
+        fields = (
+            ("dive_number", self.number_spin.setValue, summary.dive_number or 0),
+            ("site", self.site_edit.setText, summary.site),
+            ("training", self.training_check.setChecked, summary.training),
+            ("buddy", self.buddy_edit.setText, summary.buddy),
+            ("notes", self.notes_edit.setPlainText, summary.notes),
+            ("rating", self.rating_spin.setValue, summary.rating),
+            ("tank_volume", self.tank_spin.setValue, summary.tank_volume),
+            ("pressure_start", self.start_spin.setValue, summary.pressure_start),
+            ("pressure_end", self.end_spin.setValue, summary.pressure_end),
+        )
+        for name, fill, value in fields:
+            if name not in typed:
+                fill(value)
+        self._show_position(self.site_edit.text())
+        self._form_uid = summary.uid
+        self._form_filled = self._form_values()
+        for name, _fill, value in fields:
+            if name in typed:
+                self._form_filled[name] = value
+        arrived = summary.notes.strip()
+        if "notes" in typed and arrived != notes_before and arrived not in str(typed["notes"]):
+            # Un commentaire arrive pendant qu'on en tape un: on garde les deux.
+            end = QtGui.QTextCursor(self.notes_edit.document())
+            end.movePosition(QtGui.QTextCursor.MoveOperation.End)
+            end.insertText(f"\n{arrived}")
+
+    def _form_values(self) -> dict[str, object]:
+        return {
+            "site": self.site_edit.text().strip(),
+            "buddy": self.buddy_edit.text().strip(),
+            "notes": self.notes_edit.toPlainText().strip(),
+            "rating": self.rating_spin.value(),
+            "dive_number": self.number_spin.value(),
+            "training": self.training_check.isChecked(),
+            "tank_volume": self.tank_spin.value(),
+            "pressure_start": self.start_spin.value(),
+            "pressure_end": self.end_spin.value(),
+        }
+
+    def _typed(self) -> dict[str, object]:
+        """Ce que le plongeur a change dans la fiche depuis qu'elle est affichee."""
+        return {
+            name: value for name, value in self._form_values().items()
+            if value != self._form_filled.get(name)
+        }
 
     def _fill_tables(self, summary: DiveSummary, dive: Dive, stats: DiveStats) -> None:
-        self.profile_table.set_rows(
-            [
-                (T("Début"), dates.long_datetime(dive.datetime)),
-                (T("Fin"), f"{dive.end_datetime:%H:%M}"),
-                (T("Durée"), pretty_duration(dive.duration)),
-                (T("Mode"), dive.mode.label),
-                (T("Profondeur max (entête)"), f"{dive.max_depth:.1f} m"),
-                (T("Profondeur max (profil)"), f"{stats.max_depth:.1f} m"),
-                (T("Profondeur moyenne (entête)"), f"{dive.avg_depth:.1f} m"),
-                (T("Profondeur moyenne (profil)"), f"{stats.avg_depth:.1f} m"),
-                (T("Profondeur médiane"), f"{stats.median_depth:.1f} m"),
-                (T("Temps au fond (> 80 % du max)"), pretty_duration(stats.bottom_time)),
-                (T("Temps pour atteindre le fond"), pretty_duration(stats.time_to_max_depth)),
-                (T("Durée de la remontée"), pretty_duration(stats.ascent_duration)),
-                (T("Palier 3-6 m"), pretty_duration(stats.safety_stop_seconds)),
-                (T("Vitesse de descente max"), T("{descent_rate_max:.1f} m/min").format(descent_rate_max=stats.descent_rate_max)),
-                (T("Vitesse de descente moyenne"), T("{descent_rate_avg:.1f} m/min").format(descent_rate_avg=stats.descent_rate_avg)),
-                (T("Vitesse de remontée max"), T("{ascent_rate_max:.1f} m/min").format(ascent_rate_max=stats.ascent_rate_max)),
-                (T("Vitesse de remontée moyenne"), T("{ascent_rate_avg:.1f} m/min").format(ascent_rate_avg=stats.ascent_rate_avg)),
-                (
-                    T("Temps en remontée trop rapide"),
-                    pretty_duration(stats.fast_ascent_seconds),
-                ),
-                (T("Cumul descendu"), f"{stats.total_descent:.0f} m"),
-                (T("Cumul remonté"), f"{stats.total_ascent:.0f} m"),
-                (T("Aller-retours verticaux (> 4 m)"), str(stats.yoyo_count)),
-                (T("Intégrale profondeur-temps"), T("{depth_profile_area:.0f} m.min").format(depth_profile_area=stats.depth_profile_area)),
-                (
-                    T("Température"),
-                    T("{temp_min:.1f} à {temp_max:.1f} °C (moyenne {temp_avg:.1f} °C)").format(temp_min=stats.temp_min, temp_max=stats.temp_max, temp_avg=stats.temp_avg)
-                    if stats.temp_avg is not None
-                    else "-",
-                ),
-                (
-                    T("Température au plus profond"),
-                    f"{stats.temp_at_max_depth:.1f} °C"
-                    if stats.temp_at_max_depth is not None
-                    else "-",
-                ),
-                (
-                    T("Thermocline"),
-                    T("vers {thermocline_depth:.1f} m").format(thermocline_depth=stats.thermocline_depth)
-                    if stats.thermocline_depth
-                    else T("non marquée"),
-                ),
-            ]
-        )
-        self.gas_table.set_rows(self._gas_rows(summary, dive, stats))
-        self.device_table.set_rows(
-            [
-                (T("Ordinateur"), dive.device_model),
-                (T("Numéro de série"), dive.device_serial),
-                (T("Intervalle d'échantillonnage"), f"{dive.sample_interval} s"),
-                (T("Échantillons enregistrés"), str(len(dive.samples))),
-                (T("Échantillons utiles"), str(len(analytics.effective_samples(dive)))),
-                (
-                    T("Unités de l'ordinateur"),
-                    T("métriques") if dive.units_metric else T("impériales"),
-                ),
-                (T("Réglages (brut)"), f"0x{dive.settings:04X}"),
-                (T("Empreinte matérielle"), dive.fingerprint),
-                (T("Identifiant interne"), summary.uid),
-                (T("Taille de l'enregistrement"), T("{len} octets").format(len=len(dive.raw))),
-                (T("Note"), f"{summary.rating} / 5" if summary.rating else "-"),
-                (T("Binôme"), summary.buddy or "-"),
-            ]
-        )
-
-    def _gas_rows(
-        self, summary: DiveSummary, dive: Dive, stats: DiveStats
-    ) -> list[tuple[str, str]]:
-        rows: list[tuple[str, str]] = []
-        for index, mix in enumerate(dive.gasmixes, start=1):
-            rows.append(
-                (
-                    T("Mélange {index}").format(index=index),
-                    T("{label} — MOD 1,4 : {mod_1_4:.1f} m · MOD 1,6 : {mod_1_6:.1f} m").format(label=mix.label, mod_1_4=mix.mod_1_4, mod_1_6=mix.mod_1_6),
-                )
-            )
-        rows += [
-            (T("Changements de gaz"), str(stats.gas_switches)),
-            (T("ppO2 minimale"), T("{min_ppo2:.2f} bar").format(min_ppo2=stats.min_ppo2) if stats.min_ppo2 else "-"),
-            (T("ppO2 maximale"), T("{max_ppo2:.2f} bar").format(max_ppo2=stats.max_ppo2) if stats.max_ppo2 else "-"),
-            (
-                T("Temps au-delà de {limit:g} bar").format(limit=LIMITS.ppo2_warn),
-                pretty_duration(stats.mod_exceeded_seconds),
-            ),
-            (
-                T("Temps au-delà de {limit:g} bar").format(limit=LIMITS.ppo2_max),
-                pretty_duration(stats.mod_critical_seconds),
-            ),
-            (T("Charge CNS"), f"{stats.cns:.1f} %"),
-            (T("OTU"), f"{stats.otu:.0f}"),
-            (
-                T("Profondeur équivalente air max"),
-                f"{stats.ead_max:.1f} m" if stats.ead_max is not None else "-",
-            ),
-            (T("Pression atmosphérique"), T("{atmospheric:.3f} bar").format(atmospheric=dive.atmospheric)),
-            (T("Eau"), T("douce") if dive.salinity == "fresh" else T("mer")),
-        ]
-        if summary.tank_volume:
-            suffix = {
-                TankSource.USER.value: "",
-                TankSource.DEVICE.value: T(" (mesuré par l'ordinateur)"),
-            }.get(summary.tank_source, T(" (valeur par défaut)"))
-            rows += [
-                (T("Bloc"), f"{summary.tank_volume:.1f} L{suffix}"),
-                (
-                    T("Pressions"),
-                    T("{pressure_start:.0f} → {pressure_end:.0f} bar").format(pressure_start=summary.pressure_start, pressure_end=summary.pressure_end),
-                ),
-                (T("Gaz consommé"), f"{stats.gas_used:.0f} L" if stats.gas_used else "-"),
-                (T("Consommation (SAC)"), T("{sac:.1f} L/min").format(sac=stats.sac) if stats.sac else "-"),
-            ]
-        profile = stats.deco
-        rows += [
-            (T("— Modèle ZH-L16C —"), T("facteur de gradient {value} %").format(value=self.gf_spin.value())),
-            (T("Sursaturation maximale"), T("{max_loading:.1f} % de la M-value").format(max_loading=profile.max_loading)),
-            (
-                T("Compartiment directeur"),
-                T("n° {index} ({halflife:g} min)").format(
-                    index=profile.leading_compartment + 1,
-                    halflife=profile.leading_halflife,
-                ),
-            ),
-            (
-                T("Plafond théorique max"),
-                f"{profile.max_ceiling:.1f} m" if profile.max_ceiling else T("aucun"),
-            ),
-            (T("Temps avec plafond"), pretty_duration(profile.deco_seconds)),
-            (
-                T("Désaturation estimée"),
-                T("{pretty_duration} (retour à 2 % de l'équilibre)").format(pretty_duration=pretty_duration(profile.desaturation_minutes * 60))
-                if profile.desaturation_minutes
-                else "-",
-            ),
-        ]
-        return rows
+        self.profile_table.set_rows(report.profile_rows(dive, stats))
+        self.gas_table.set_rows(report.gas_rows(summary, dive, stats, self.gf_spin.value()))
+        self.device_table.set_rows(report.device_rows(summary, dive))
 
     def _on_gradient_factor_changed(self) -> None:
         if self.current is not None and self.current_dive is not None:
@@ -1269,6 +1222,8 @@ class MainWindow(QtWidgets.QMainWindow):
     # -- statistiques globales ----------------------------------------------
 
     def _update_dashboard(self, rows: list[DiveSummary]) -> None:
+        # Fosses et piscines restent dans la liste, pas dans les statistiques.
+        rows = [row for row in rows if not row.training]
         overview = analytics.compute_overview(rows)
         if not rows:
             self.overview_cards.reset()
@@ -1278,7 +1233,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._fill_overview_cards(overview)
         self._fill_dashboard_charts(overview)
-        self.records_table.set_rows(self._records_rows(overview, rows))
+        self.records_table.set_rows(report.records_rows(overview, rows))
 
     def _clear_dashboard_charts(self) -> None:
         for chart in (
@@ -1405,107 +1360,6 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self.duration_depth_scatter.show_points(overview.duration_vs_depth)
 
-    def _records_rows(
-        self, overview: Overview, rows: list[DiveSummary]
-    ) -> list[tuple[str, str]]:
-        def describe(summary: DiveSummary | None, value: str) -> str:
-            if summary is None:
-                return "-"
-            place = summary.site or T("plongée n° {number}").format(number=summary.number)
-            return f"{value} · {place} · {summary.started_at:%d/%m/%Y}"
-
-        ordered = sorted(rows, key=lambda s: s.started_at)
-        gaps: list[tuple[int, DiveSummary]] = []
-        for previous, current in zip(ordered, ordered[1:]):
-            gap = analytics.surface_interval(previous, current)
-            if gap is not None and gap < 6 * 3600:
-                gaps.append((gap, current))
-
-        out = [
-            (
-                T("Plus profonde"),
-                describe(overview.deepest, f"{overview.deepest.max_depth:.1f} m")
-                if overview.deepest
-                else "-",
-            ),
-            (
-                T("Plus longue"),
-                describe(overview.longest, overview.longest.duration_label)
-                if overview.longest
-                else "-",
-            ),
-            (
-                T("Eau la plus froide"),
-                describe(
-                    overview.coldest,
-                    f"{overview.coldest.temp_min:.1f} °C"
-                    if overview.coldest and overview.coldest.temp_min is not None
-                    else "-",
-                ),
-            ),
-            (
-                T("Eau la plus chaude"),
-                describe(
-                    overview.warmest,
-                    f"{overview.warmest.temp_max:.1f} °C"
-                    if overview.warmest and overview.warmest.temp_max is not None
-                    else "-",
-                ),
-            ),
-            (
-                T("Première plongée"),
-                dates.long_date(overview.first.started_at) if overview.first else "-",
-            ),
-            (
-                T("Dernière plongée"),
-                dates.long_date(overview.last.started_at) if overview.last else "-",
-            ),
-            (T("Profondeur maximale moyenne"), f"{overview.avg_max_depth:.1f} m"),
-            (T("Cumul des profondeurs max"), f"{overview.total_descent:.0f} m"),
-            (T("Temps immergé total"), overview.total_duration_label),
-            (T("Durée moyenne"), pretty_duration(overview.avg_duration)),
-            (T("Jours consécutifs (record)"), str(overview.longest_streak)),
-            (
-                T("Journée la plus chargée"),
-                count_label(
-                    overview.busiest_day[1],
-                    "{count} plongée le {date:%d/%m/%Y}",
-                    "{count} plongées le {date:%d/%m/%Y}",
-                    date=overview.busiest_day[0],
-                )
-                if overview.busiest_day
-                else "-",
-            ),
-            (T("Modes utilisés"), ", ".join(f"{m} ({n})" for m, n in overview.modes)),
-            (T("Mélanges utilisés"), ", ".join(f"{g} ({n})" for g, n in overview.gases)),
-            (
-                T("Plongées successives"),
-                T("{len} avec moins de 6 h d'intervalle").format(len=len(gaps))
-                + (
-                    T(" · plus court : {pretty_duration}").format(pretty_duration=pretty_duration(min((g for g, _ in gaps))))
-                    if gaps
-                    else ""
-                ),
-            ),
-        ]
-        if overview.per_year:
-            out.append(
-                (
-                    T("Par année"),
-                    ", ".join(f"{year} : {count}" for year, count in overview.per_year),
-                )
-            )
-        if overview.per_site:
-            out.append(
-                (
-                    T("Sites les plus plongés"),
-                    ", ".join(
-                        f"{site} ({count})" for site, count in overview.per_site[:5]
-                    ),
-                )
-            )
-        return out
-
     def _update_history(self) -> None:
         rows = [
             (
@@ -1520,7 +1374,7 @@ class MainWindow(QtWidgets.QMainWindow):
     # -- actions ------------------------------------------------------------
 
     def start_import(self, full: bool = False) -> None:
-        if self.worker is not None and self.worker.isRunning():
+        if self._importing or self._import_waiting is not None:
             return
         demo = self.demo_check.isChecked()
         port = self.port_combo.currentData()
@@ -1540,6 +1394,12 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._set_busy(True)
         self.status.showMessage(T("Connexion à l'ordinateur…"))
+        if self.sync_worker is not None:
+            # Jamais les deux a la fois: l'import part des que l'echange s'arrete.
+            self._import_waiting = full
+            self._sync_stopped = True
+            self.sync_worker.hurry()
+            return
         self.worker = ImportWorker(
             self.db.path,
             port,
@@ -1552,15 +1412,27 @@ class MainWindow(QtWidgets.QMainWindow):
         self.worker.progress.connect(self._on_progress)
         self.worker.succeeded.connect(self._on_import_done)
         self.worker.failed.connect(self._on_import_failed)
-        self.worker.finished.connect(lambda: self._set_busy(False))
+        self.worker.finished.connect(self._on_import_finished)
         self.worker.start()
 
     def _set_busy(self, busy: bool) -> None:
         self.import_button.setEnabled(not busy)
         self.full_button.setEnabled(not busy)
+        self.sync_button.setEnabled(not busy and self.sync_worker is None)
         self.progress.setVisible(busy)
         if busy:
             self.progress.setRange(0, 0)
+
+    @property
+    def _importing(self) -> bool:
+        return self.worker is not None and self.worker.isRunning()
+
+    def _on_import_finished(self) -> None:
+        if self._closed:
+            return  # la base est deja fermee
+        self._set_busy(False)
+        if self._sync_pending:
+            self._logbook_changed()
 
     def _on_progress(self, step: str, done: int, total: object) -> None:
         self.status.showMessage(step)
@@ -1569,9 +1441,12 @@ class MainWindow(QtWidgets.QMainWindow):
             self.progress.setValue(done)
 
     def _on_import_done(self, result: ImportResult) -> None:
+        if self._closed:
+            return  # la base est deja fermee
         self.status.showMessage(result.message, 15000)
         select = result.added[-1].uid if result.added else None
         self.reload(select_uid=select)
+        self._logbook_changed()
         if result.errors:
             QtWidgets.QMessageBox.warning(
                 self,
@@ -1582,6 +1457,8 @@ class MainWindow(QtWidgets.QMainWindow):
             )
 
     def _on_import_failed(self, message: str, details: str) -> None:
+        if self._closed:
+            return  # la base est deja fermee
         self.status.showMessage(T("Import en échec."), 10000)
         box = QtWidgets.QMessageBox(self)
         box.setIcon(QtWidgets.QMessageBox.Icon.Critical)
@@ -1591,21 +1468,51 @@ class MainWindow(QtWidgets.QMainWindow):
             box.setDetailedText(details)
         box.exec()
 
+    def _show_position(self, site: str) -> None:
+        """Position du site nomme dans la fiche, des qu'elle est connue."""
+        found = places.position(site)
+        self.position_label.setText(
+            places.coordinates(*found) if found else T("Pas encore placé sur la carte")
+        )
+
+    def _suggest_training(self, site: str) -> None:
+        """Coche la case quand on tape « fosse » ou « piscine »; reste modifiable."""
+        if re.search(r"\b(fosse|piscine|pool)\b", site, re.IGNORECASE):
+            self.training_check.setChecked(True)
+
+    def place_current_site(self) -> None:
+        """Ouvre la carte pour la plongee affichee, puis enregistre la fiche."""
+        if self.current is None:
+            return
+        dialog = PlaceDialog(self.site_edit.text().strip(), self)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        self.site_edit.setText(dialog.site)
+        self.save_annotations()
+        self.status.showMessage(T("Lieu enregistré : {site}").format(site=dialog.site), 6000)
+
+    def _locate(self, summary: DiveSummary, parent: QtWidgets.QWidget) -> bool:
+        """Place le site d'une plongee depuis l'apercu avant impression."""
+        dialog = PlaceDialog(summary.site, parent)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return False
+        if dialog.site != summary.site:
+            self.db.update_annotations(summary.uid, site=dialog.site)
+            summary.site = dialog.site
+        self._located = True
+        self._logbook_changed()
+        return True
+
     def save_annotations(self) -> None:
         if self.current is None:
             return
-        self.db.update_annotations(
-            self.current.uid,
-            site=self.site_edit.text().strip(),
-            buddy=self.buddy_edit.text().strip(),
-            notes=self.notes_edit.toPlainText().strip(),
-            rating=self.rating_spin.value(),
-            tank_volume=self.tank_spin.value(),
-            pressure_start=self.start_spin.value(),
-            pressure_end=self.end_spin.value(),
-        )
+        # Seul ce qui a change est transmis: enregistrer une simple note ferait
+        # sinon passer le bloc suppose pour un bloc saisi, et effacerait ce qui
+        # vient d'arriver d'un autre appareil.
+        self.db.update_annotations(self.current.uid, **self._typed())
         self.status.showMessage(T("Notes enregistrées."), 4000)
         self.reload(select_uid=self.current.uid)
+        self._logbook_changed()
 
     def _selected_summaries(self) -> list[DiveSummary]:
         rows = sorted(
@@ -1631,6 +1538,17 @@ class MainWindow(QtWidgets.QMainWindow):
         if not summaries:
             return
         menu = QtWidgets.QMenu(self)
+        print_action = menu.addAction(T("Imprimer…"))
+        number_action = menu.addAction(T("Numéroter…"))
+        training_action = menu.addAction(T("Entraînement (non compté)"))
+        training_action.setCheckable(True)
+        training_action.setChecked(all(summary.training for summary in summaries))
+        join_action = separate_action = None
+        if len(summaries) > 1:
+            join_action = menu.addAction(T("Joindre en une seule plongée"))
+        elif summaries[0].parts > 1:
+            separate_action = menu.addAction(T("Séparer les enregistrements joints"))
+        menu.addSeparator()
         if len(summaries) > 1:
             hide = menu.addAction(
                 T("Masquer ces {len} plongées (ne plus les importer)").format(len=len(summaries))
@@ -1640,10 +1558,68 @@ class MainWindow(QtWidgets.QMainWindow):
         menu.addSeparator()
         manage = menu.addAction(T("Gérer les plongées masquées…"))
         chosen = menu.exec(self.table.viewport().mapToGlobal(position))
-        if chosen is hide:
+        if chosen is None:
+            return
+        if chosen is print_action:
+            self.print_dives()
+        elif chosen is number_action:
+            self.number_dives(summaries)
+        elif chosen is training_action:
+            self.mark_training(summaries, training_action.isChecked())
+        elif chosen is join_action:
+            self.join_dives(summaries)
+        elif chosen is separate_action:
+            self.db.separate_dive(summaries[0].uid)
+            self.reload(select_uid=summaries[0].uid)
+            self._logbook_changed()
+        elif chosen is hide:
             self.hide_dives(summaries)
         elif chosen is manage:
             self.open_hidden_dialog()
+
+    def mark_training(self, summaries: list[DiveSummary], training: bool) -> None:
+        """Compte ou non la selection comme de vraies plongees."""
+        for summary in summaries:
+            self.db.update_annotations(summary.uid, training=training)
+        self.reload(select_uid=summaries[0].uid)
+        self._logbook_changed()
+
+    def join_dives(self, summaries: list[DiveSummary]) -> None:
+        """Reunit la selection, coupee par une remontee en surface."""
+        uid = self.db.join_dives(summary.uid for summary in summaries)
+        if uid is None:
+            self.status.showMessage(
+                T("Trop de temps en surface entre ces plongées pour les joindre."), 6000
+            )
+            return
+        self.reload(select_uid=uid)
+        self._logbook_changed()
+
+    def number_dives(self, summaries: list[DiveSummary]) -> None:
+        """Numerote la selection a la suite, de la plus ancienne a la plus recente."""
+        ordered = sorted(
+            (summary for summary in summaries if not summary.training),
+            key=lambda summary: summary.started_at,
+        )
+        if not ordered:
+            self.status.showMessage(
+                T("Les entraînements suivent la numérotation des plongées."), 6000
+            )
+            return
+        first, accepted = QtWidgets.QInputDialog.getInt(
+            self,
+            T("Numéroter les plongées"),
+            T("Numéro de la plus ancienne plongée sélectionnée ; les suivantes "
+              "sont numérotées à la suite :"),
+            max(ordered[0].number, 1),
+            1,
+            99999,
+        )
+        if not accepted:
+            return
+        self.db.number_dives([summary.uid for summary in ordered], first)
+        self.reload(select_uid=ordered[-1].uid)
+        self._logbook_changed()
 
     def hide_dives(self, summaries: list[DiveSummary]) -> None:
         """Retire une ou plusieurs plongees du carnet et interdit leur reimportation."""
@@ -1674,12 +1650,14 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         self.status.showMessage(message, 6000)
         self.reload()
+        self._logbook_changed()
 
     def open_hidden_dialog(self) -> None:
         dialog = HiddenDivesDialog(self.db, self)
         dialog.exec()
         if dialog.restored:
             self.reload()
+            self._logbook_changed()
 
     def import_csv(self) -> None:
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
@@ -1730,12 +1708,13 @@ class MainWindow(QtWidgets.QMainWindow):
                     "prof_max_m", "prof_moy_m", "temp_min_c", "temp_max_c",
                     "melanges", "eau", "site", "binome", "note", "bloc_l",
                     "pression_depart_bar", "pression_fin_bar", "commentaire",
+                    "numero_plongee", "entrainement",
                 ]
             )
             for row in rows:
                 writer.writerow(
                     [
-                        row.number,
+                        row.number_text,
                         f"{row.started_at:%Y-%m-%d}",
                         f"{row.started_at:%H:%M}",
                         row.mode.label,
@@ -1754,6 +1733,8 @@ class MainWindow(QtWidgets.QMainWindow):
                         f"{row.pressure_start:.0f}" if row.pressure_start else "",
                         f"{row.pressure_end:.0f}" if row.pressure_end else "",
                         row.notes.replace("\n", " "),
+                        row.dive_number or "",
+                        1 if row.training else "",
                     ]
                 )
         self.status.showMessage(T("Carnet exporté vers {path}").format(path=path), 8000)
@@ -1817,14 +1798,192 @@ class MainWindow(QtWidgets.QMainWindow):
                 )
         self.status.showMessage(T("Profil exporté vers {path}").format(path=path), 8000)
 
+    def print_dives(self) -> None:
+        """Ouvre l'apercu avant impression, une page par plongee selectionnee."""
+        summaries = self._selected_summaries() or ([self.current] if self.current else [])
+        items = []
+        for summary in summaries:
+            dive = self.db.load_dive(summary.uid)
+            if dive is None:
+                continue
+            stats = analytics.compute(
+                dive,
+                tank_volume=summary.tank_volume,
+                pressure_start=summary.pressure_start,
+                pressure_end=summary.pressure_end,
+            )
+            items.append(PrintableDive(summary, dive, stats))
+        if not items:
+            QtWidgets.QMessageBox.information(
+                self, T("Imprimer"), T("Sélectionnez d'abord une plongée.")
+            )
+            return
+        self._located = False
+        dialog = PrintDialog(items, self.settings, self, locate=self._locate)
+        accepted = dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted
+        if self._located:
+            self.reload(select_uid=self.current.uid if self.current else None)
+        if accepted:
+            self.settings.print_format = dialog.fiche
+            self.settings.print_paper = dialog.paper
+            self.settings.print_design = dialog.look.design
+            self.settings.print_speed = dialog.look.speed
+            self.settings.print_map = dialog.look.map
+            self._save_settings()
+            self.status.showMessage(dialog.done_message, 8000)
+
+    # -- synchronisation ----------------------------------------------------
+
+    def _logbook_changed(self) -> None:
+        """A appeler apres chaque modification du carnet faite ici."""
+        self._sync_pending = True
+        if self.settings.sync_repository and not self._closed:
+            self._sync_timer.start(SYNC_DELAY_MS)
+
+    def start_sync(self, manual: bool = False) -> None:
+        """Lance un echange, sauf s'il y en a deja un ou si un import est en cours."""
+        if not self.settings.sync_repository:
+            if manual:
+                self.open_settings(sync=True)
+            return
+        if self._importing or self._import_waiting is not None:
+            return  # `_on_import_finished` s'en occupera
+        if self.sync_worker is not None:
+            self._sync_manual |= manual
+            return
+        self._sync_timer.stop()
+        self._sync_manual = manual
+        self._sync_pending = self._sync_stopped = False
+        self._say_sync(T("Synchronisation…"))
+        self.sync_button.setEnabled(False)
+        self.sync_worker = self._new_sync_worker()
+        self.sync_worker.start()
+
+    def _new_sync_worker(self, **options: float) -> SyncWorker:
+        worker = SyncWorker(
+            self.db.path, self.settings.sync_repository, parent=self, **options
+        )
+        worker.succeeded.connect(self._on_sync_done)
+        worker.failed.connect(self._on_sync_failed)
+        worker.finished.connect(self._on_sync_finished)
+        return worker
+
+    def _say_sync(self, text: str, details: str = "") -> None:
+        self.sync_label.setText(text)
+        self.sync_label.setToolTip(details or text)
+
+    def _on_sync_done(self, result: SyncResult) -> None:
+        if self._closed:
+            return  # la base est deja fermee
+        message = result.message
+        if result.conflicts:
+            message = self._describe_conflicts(result.conflicts)
+        self._say_sync(
+            T("Synchronisé à {time}").format(time=f"{_dt.datetime.now():%H:%M}"), message
+        )
+        if self._sync_manual or result.changed or result.conflicts:
+            self.status.showMessage(message, 20_000 if result.conflicts else 8_000)
+        if result.changed:
+            self._reload_after_sync()
+        self.zones.fill(row.site for row in self.db.list_dives() if row.site)
+
+    def _describe_conflicts(self, conflicts: list[str]) -> str:
+        """Nomme les plongees (ou les sites) que deux appareils avaient changes."""
+        known = {row.uid: dates.short_date(row.started_at) for row in self.db.list_dives()}
+        names = [
+            known.get(name, name) for name in conflicts if name in known or places.position(name)
+        ]
+        listed = ", ".join(dict.fromkeys(names[:3])) + ("…" if len(names) != len(names[:3]) else "")
+        return T(
+            "Modifié sur deux appareils ({names}) : les commentaires ont été réunis, et "
+            "le reste garde la saisie de cet ordinateur."
+        ).format(names=listed or "…")
+
+    def _on_sync_failed(self, message: str) -> None:
+        if self._closed:
+            return  # la base est deja fermee
+        self._sync_pending = True
+        if self._sync_stopped:
+            self._say_sync("")
+            return
+        self._say_sync(message)
+        self._sync_timer.start(SYNC_RETRY_MS)
+        if self._sync_manual:
+            QtWidgets.QMessageBox.warning(self, T("Synchronisation"), message)
+
+    def _on_sync_finished(self) -> None:
+        if self._closed:
+            return  # la base est deja fermee
+        if self.sync_worker is not None:
+            self.sync_worker.deleteLater()
+            self.sync_worker = None
+        self.sync_button.setEnabled(True)
+        if self._import_waiting is not None:
+            full, self._import_waiting = self._import_waiting, None
+            self._set_busy(False)
+            self.start_import(full=full)
+        elif self._sync_pending and not self._sync_timer.isActive():
+            self._logbook_changed()
+
+    def _reload_after_sync(self) -> None:
+        """Montre ce qui est arrive sans deranger: selection, zoom et saisie restent."""
+        if self._closed:
+            return
+        if (
+            QtWidgets.QApplication.activeModalWidget() is not None
+            or QtWidgets.QApplication.activePopupWidget() is not None
+        ):
+            self._reload_timer.start()  # une boite ou un menu se sert de la liste
+            return
+        selected = {summary.uid for summary in self._selected_summaries()}
+        scroll = self.table.verticalScrollBar().value()
+        self._keep_typed = True
+        try:
+            self.reload()
+        finally:
+            self._keep_typed = False
+        if len(selected) > 1:
+            flags = QtCore.QItemSelectionModel.SelectionFlag
+            for row in range(self.proxy.rowCount()):
+                index = self.proxy.index(row, 0)
+                if self.proxy.data(index, UID_ROLE) in selected:
+                    self.table.selectionModel().select(index, flags.Select | flags.Rows)
+        self.table.verticalScrollBar().setValue(scroll)
+
+    def _last_sync(self) -> None:
+        """Dernier envoi avant de quitter: fenetre fermee, et quelques secondes au plus."""
+        end = time.monotonic() + SYNC_CLOSE_S
+
+        def finish(worker: SyncWorker) -> bool:
+            left = max(end - time.monotonic(), 0.0)
+            worker.hurry(left)
+            return let_go(worker, int(left * 1000))
+
+        running, self.sync_worker = self.sync_worker, None
+        if running is not None and not finish(running):
+            return
+        if self._sync_pending and self.settings.sync_repository:
+            worker = self._new_sync_worker(timeout=SYNC_CLOSE_S / 2)
+            worker.blockSignals(True)  # plus personne n'ecoute
+            worker.start()
+            finish(worker)
+
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:  # noqa: N802
         if self.settings.remember_geometry:
             self.settings.geometry = bytes(
                 self.saveGeometry().toBase64()
             ).decode("ascii")
             self._save_settings()
-        if self.worker is not None and self.worker.isRunning():
-            self.worker.wait(3000)
+        if not self._closed:
+            self._closed = True
+            self.hide()
+            self._sync_timer.stop()
+            self._reload_timer.stop()
+            self.zones.stop()
+            if self._importing:
+                let_go(self.worker, 3000)
+            else:
+                self._last_sync()
         self.db.close()
         super().closeEvent(event)
 
@@ -1846,13 +2005,16 @@ class MainWindow(QtWidgets.QMainWindow):
         except (ValueError, TypeError) as exc:  # pragma: no cover - reglage abime
             log.warning("Géométrie de fenêtre illisible : %s", exc)
 
-    def open_settings(self) -> None:
+    def open_settings(self, sync: bool = False) -> None:
         """Ouvre les parametres et applique tout de suite ce qui peut l'etre."""
         dialog = SettingsDialog(self.settings, self)
+        if sync:
+            dialog.tabs.setCurrentWidget(dialog.sync_page)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
-        self.settings = dialog.draft
+        before, self.settings = self.settings.sync_repository, dialog.draft
         config.apply(self.settings)
+        self._follow_settings(before, dialog.key_changed)
         self.refresh_ports()
         self.reload(select_uid=self.current.uid if self.current else None)
         if dialog.needs_restart:
@@ -1866,6 +2028,24 @@ class MainWindow(QtWidgets.QMainWindow):
             )
         else:
             self.status.showMessage(T("Paramètres enregistrés."), 5000)
+
+    def _follow_settings(self, before: str, key_changed: bool) -> None:
+        """Reagit a un changement de depot ou de cle.
+
+        L'etat garde pour l'ancien depot est oublie au debut de l'echange suivant
+        (`workers.follow_repository`): un echange en cours ne peut donc pas le remettre.
+        """
+        repository = self.settings.sync_repository
+        if repository == before and not key_changed:
+            return
+        self._sync_timer.stop()
+        self._say_sync("")
+        if self.sync_worker is not None:
+            self._sync_stopped = True
+            self.sync_worker.hurry()
+        if repository:
+            self._sync_pending = True
+            self._sync_timer.start(SYNC_START_MS)
 
     def show_connection_help(self) -> None:
         """Rappelle la marche a suivre pour brancher l'ordinateur."""

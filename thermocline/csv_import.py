@@ -30,6 +30,10 @@ DEVICE_SERIAL = "csv-import"
 # Cle normalisee (minuscules, sans accents ni espaces) -> champ interne.
 _COLUMN_ALIASES: dict[str, str] = {
     "date": "date",
+    "numero_plongee": "dive_number",
+    "dive_number": "dive_number",
+    "entrainement": "training",
+    "training": "training",
     "heure": "time",
     "time": "time",
     "mode": "mode",
@@ -106,6 +110,8 @@ class CsvDiveRow:
     tank_volume: float | None = None
     pressure_start: float | None = None
     pressure_end: float | None = None
+    dive_number: int | None = None
+    training: bool | None = None
     duplicate: bool = False
 
     @property
@@ -218,6 +224,8 @@ def _row_from_values(line_no: int, values: dict[str, str]) -> CsvDiveRow:
         tank_volume=_parse_float(values.get("tank_volume")),
         pressure_start=_parse_float(values.get("pressure_start")),
         pressure_end=_parse_float(values.get("pressure_end")),
+        dive_number=_parse_int(values.get("dive_number")),
+        training=True if _parse_int(values.get("training")) else None,
     )
 
 
@@ -349,6 +357,8 @@ def import_rows(db: Database, rows: list[CsvDiveRow]) -> ImportResult:
                 row.tank_volume,
                 row.pressure_start,
                 row.pressure_end,
+                row.dive_number,
+                row.training,
             )
         ):
             db.update_annotations(
@@ -359,5 +369,7 @@ def import_rows(db: Database, rows: list[CsvDiveRow]) -> ImportResult:
                 tank_volume=row.tank_volume,
                 pressure_start=row.pressure_start,
                 pressure_end=row.pressure_end,
+                dive_number=row.dive_number,
+                training=row.training,
             )
     return result
