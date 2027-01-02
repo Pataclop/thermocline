@@ -33,7 +33,8 @@ class PageTest {
     fun open() {
         Essais.restart(wipe = true)
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        until("document.readyState === 'complete' && !!window.ThermoclineAndroid")
+        // La page pose son canal de reponse apres coup: plus tot, elle ecraserait le notre.
+        until("document.readyState === 'complete' && !!window.ThermoclineAndroid && !!window.thermoclineReply")
     }
 
     @After
