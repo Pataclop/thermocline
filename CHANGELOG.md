@@ -2,6 +2,39 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.6.0
+
+### Français
+
+- **Historique** : « il y a un an… », caps franchis, et le bilan de chaque année avec une
+  image à partager.
+- **Binômes et sites** : une page pour chacun, avec les plongées, la dernière sortie, et la
+  température et la visibilité selon le mois.
+- **Conditions** : visibilité, courant, lestage, combinaison, espèces vues et exercices
+  validés. Le dernier lestage dans la même eau est rappelé.
+- **Formation** : niveau, certificat médical, licence et révision du matériel, avec un
+  rappel quand une date approche.
+- **Ajouter une plongée** faite sans ordinateur, et **modifier plusieurs plongées** à la fois.
+- **Image à partager** de la fiche d'une plongée, sur l'ordinateur aussi.
+- **Nouvelle version** : l'application prévient quand il y en a une.
+- **Changé** : une pression qui n'a pas été saisie compte comme inconnue. Les
+  consommations calculées avec des valeurs supposées disparaissent.
+
+### English
+
+- **History**: “one year ago…”, milestones, and each year in review with an image to share.
+- **Buddies and sites**: a page for each, with dives, last outing, and temperature and
+  visibility by month.
+- **Conditions**: visibility, current, weights, suit, species seen and exercises completed.
+  The weight last used in the same water is recalled.
+- **Training**: level, medical certificate, licence and gear service, with a reminder when
+  a date is near.
+- **Add a dive** made without a computer, and **edit several dives** at once.
+- **Image to share** of a dive sheet, now on the computer too.
+- **New version**: the app tells you when there is one.
+- **Changed**: a pressure that was never entered counts as unknown. Consumption figures
+  based on assumed values are gone.
+
 ## 1.5.0
 
 ### Français

@@ -12,6 +12,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from thermocline import mobile
 from tools import build_web
 
 WEB = build_web.WEB
@@ -125,6 +126,19 @@ class PageTest(unittest.TestCase):
         self.assertEqual(hosts, {
             "https://cdn.jsdelivr.net", "https://api.github.com", "https://tile.openstreetmap.org",
             "https://overpass-api.de"})
+
+    def test_the_logbook_knows_every_command_of_the_page(self) -> None:
+        code = "\n".join(scripts().values())
+        called = set(re.findall(r'\bcall\("(\w+)"', code))
+        self.assertLessEqual({"add_dive", "save_many", "history", "draw_year", "set_diver"}, called)
+        self.assertEqual({name for name in called if not hasattr(mobile.Session, name)}, set())
+
+    def test_looking_for_a_new_version_never_sends_the_key(self) -> None:
+        code = read("js/updates.js")
+        self.assertIn('platform.name !== "android"', code)
+        self.assertIn('credentials: "omit"', code)
+        for word in ("Authorization", "getSecret", "readAccess"):
+            self.assertNotIn(word, code)
 
     def test_one_single_version_of_pyodide(self) -> None:
         version = re.search(r'PYODIDE = "([\d.]+)"', read("js/platform/browser.js"))[1]

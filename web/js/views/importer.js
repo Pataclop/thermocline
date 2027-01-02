@@ -104,6 +104,8 @@ export async function importView() {
         el("div", { class: "titles" }, el("h1", {}, t("add_dives")))),
       el("div", { class: "content form" },
         computerCard(),
+        card(t("by_hand"), el("p", {}, t("by_hand_text")),
+          button(t("by_hand_add"), () => go("/add"), { symbol: "edit" })),
         card(t("csv"), el("p", {}, t("csv_text")), file,
           button(t("csv_choose"), () => file.click(), { symbol: "file" })),
         card(t("demo"), el("p", {}, t("demo_text")), el("div", { class: "actions start" },

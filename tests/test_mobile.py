@@ -102,6 +102,50 @@ class MobileTest(unittest.TestCase):
         again = self.ok("save", uid=uid, fields=known)
         self.assertEqual(again["series"]["pressure"], before["series"]["pressure"])
 
+    def test_a_dive_without_a_computer(self) -> None:
+        uid = self.ok("add_dive", started_at="2024-06-16T10:00", max_depth=12.5, duration=1800,
+                      site="Lac", buddy="Maya", temp_min=14)
+        dive = self.ok("dive", uid=uid)
+        self.assertTrue(dive["manual"])
+        self.assertIn("14.0 °C", [card["value"] for card in dive["cards"]])
+        self.assertEqual((dive["depth_text"], dive["duration_text"], dive["buddy"]),
+                         ("12.5 m", "30:00", "Maya"))
+        dive = self.ok("save", uid=uid, fields={
+            "started_at": "2024-06-17T11:30", "duration": 2000, "temp_min": -10,
+            "visibility": 0, "weight": 6.5, "suit": "7 mm", "drift": "light"})
+        self.assertEqual((dive["short_date"], dive["time"], dive["duration"]),
+                         ("17/06/2024", "11:30", 2000))
+        self.assertIsNone(dive["form"]["temp_min"])
+        self.assertEqual(dive["tables"][0], {"title": "Conditions", "rows": [
+            ["Visibilité", "0 m"], ["Courant", "faible"], ["Lestage", "6.5 kg"],
+            ["Combinaison", "7 mm"]]})
+        self.assertIsNone(self.ok("save", uid=uid, fields={"visibility": -1})["form"]["visibility"])
+        self.ok("demo")
+        other = next(row["uid"] for row in self.ok("dives") if row["demo"])
+        before = self.ok("dive", uid=other)["duration"]
+        self.assertEqual(self.ok("save", uid=other, fields={"duration": 5})["duration"], before)
+
+    def test_several_dives_change_together(self) -> None:
+        self.ok("demo")
+        uids = [row["uid"] for row in self.ok("dives")][:3]
+        self.assertEqual(self.ok("save_many", uids=uids, fields={"buddy": "Maya", "uid": "x"})["message"],
+                         "3 plongées modifiées")
+        self.assertEqual([row["buddy"] for row in self.ok("dives")].count("Maya"), 3)
+        groups = self.ok("groups")
+        self.assertEqual(groups["buddies"][0]["count"], 3)
+        self.assertEqual(len(self.ok("group", kind="buddy", label="maya")["dives"]), 3)
+        self.assertIn("ce nom", self.error("group", kind="site", label="Nulle part"))
+
+    def test_diver_and_history(self) -> None:
+        self.ok("demo")
+        found = self.ok("set_diver", values={"level": "N2", "medical_until": "2020-01-01", "autre": "x"})
+        self.assertEqual(found["values"]["level"], "N2")
+        self.assertTrue(found["deadlines"][0]["late"])
+        history = self.ok("history")
+        self.assertEqual(history["reminders"][0]["key"], "medical_until")
+        self.assertTrue(history["milestones"] and history["next"])
+        self.assertTrue(self.ok("review", year=history["years"][0])["facts"])
+
     def test_every_design_becomes_marks_for_the_page(self) -> None:
         # Les styles que la page mesure: un design qui en demande un autre echoue ici.
         script = (Path(__file__).parent.parent / "web/js/sheet.js").read_text(encoding="utf-8")

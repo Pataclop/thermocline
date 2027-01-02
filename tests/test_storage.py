@@ -11,7 +11,6 @@ from thermocline.importer import import_dives
 from thermocline.simulator import SimulatedDevice
 from thermocline.storage import (
     DEFAULT_PRESSURE_END,
-    DEFAULT_PRESSURE_START,
     DEFAULT_TANK_VOLUME,
     Database,
 )
@@ -149,8 +148,9 @@ class TankDefaultTests(DatabaseTestCase):
         self.fill(count=2)
         row = self.db.list_dives()[0]
         self.assertEqual(row.tank_volume, DEFAULT_TANK_VOLUME)
-        self.assertEqual(row.pressure_start, DEFAULT_PRESSURE_START)
-        self.assertEqual(row.pressure_end, DEFAULT_PRESSURE_END)
+        # Les pressions habituelles sont une supposition: rien n'est calcule avec.
+        self.assertEqual((row.pressure_start, row.pressure_end), (0, 0))
+        self.assertFalse(row.pressures_known)
         self.assertFalse(row.tank_edited)
 
     def test_saving_the_tank_marks_it_as_entered(self) -> None:
@@ -160,6 +160,7 @@ class TankDefaultTests(DatabaseTestCase):
 
         updated = self.db.list_dives()[0]
         self.assertEqual(updated.tank_volume, 15.0)
+        self.assertEqual((updated.pressure_start, updated.pressure_end), (0, 0))
         self.assertTrue(updated.tank_edited)
 
     def test_notes_alone_do_not_mark_the_tank(self) -> None:

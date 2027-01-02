@@ -138,7 +138,7 @@ def build_stylesheet(p: Palette) -> str:
     down, up = _arrow("arrow-down.png"), _arrow("arrow-up.png")
     arrows = (
         f"""
-QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+QComboBox::down-arrow, QDateTimeEdit::down-arrow, QDateEdit::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
     image: url("{down}");
     width: 10px;
     height: 10px;
@@ -204,7 +204,7 @@ QPushButton#primary {{
 QPushButton#primary:hover {{ background-color: {p.accent}; }}
 QPushButton#primary:disabled {{ background-color: {p.panel_alt}; color: {p.text_muted}; }}
 
-QComboBox, QLineEdit, QTextEdit, QSpinBox, QDoubleSpinBox {{
+QComboBox, QLineEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QDateEdit {{
     background-color: {p.panel_alt};
     border: 1px solid {p.border};
     border-radius: 6px;
@@ -213,7 +213,7 @@ QComboBox, QLineEdit, QTextEdit, QSpinBox, QDoubleSpinBox {{
 }}
 /* Les fleches sont posees plus haut, a partir d'images: Qt cesse de dessiner
    les siennes des que la feuille de style touche au widget. */
-QComboBox::drop-down {{
+QComboBox::drop-down, QDateTimeEdit::drop-down, QDateEdit::drop-down {{
     subcontrol-origin: padding;
     subcontrol-position: center right;
     border: none;
@@ -335,6 +335,12 @@ QLabel#statLabel {{ font-size: 11px; color: {p.text_muted}; text-transform: uppe
 QLabel#statHint {{ font-size: 11px; color: {p.text_muted}; }}
 QLabel#title {{ font-size: 17px; font-weight: 600; }}
 QLabel#subtitle {{ color: {p.text_muted}; }}
+QLabel#notice {{
+    background-color: {p.panel};
+    border: 1px solid {p.border};
+    border-radius: 8px;
+    padding: 8px;
+}}
 QFrame#card {{
     background-color: {p.panel};
     border: 1px solid {p.border};

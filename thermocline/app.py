@@ -63,6 +63,7 @@ def run_gui(
     database = Database(Path(db_path) if db_path else settings.database)
     window = MainWindow(database, demo=demo, settings=settings)
     window.show()
+    window.check_updates()
     return app.exec()
 
 

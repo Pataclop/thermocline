@@ -10,6 +10,6 @@
     <string name="logbook_failed">The logbook could not be opened: %1$s</string>
     <string name="webview_outdated">Thermocline needs a more recent version of “Android System WebView”. Update it from the Play Store, then reopen the app.</string>
     <string name="no_app_for_link">No app can open this link.</string>
-    <string name="image_saved">Sheet saved to the gallery.</string>
+    <string name="image_saved">Image saved to the gallery.</string>
     <string name="image_failed">The image could not be saved.</string>
 </resources>

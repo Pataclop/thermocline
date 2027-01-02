@@ -28,7 +28,7 @@ from thermocline.sync import Response
 try:
     from PyQt6 import QtTest, QtWidgets
 
-    from thermocline.ui import main_window, place_dialog, workers
+    from thermocline.ui import dialogs, main_window, place_dialog, workers
     from thermocline.ui.main_window import MainWindow
     from thermocline.ui.settings_dialog import SettingsDialog
 except ImportError:  # pragma: no cover - bibliotheques graphiques absentes
@@ -308,6 +308,8 @@ class WindowTests(WindowCase):
         self.assertEqual((saved["site"], saved["notes"]), ("Le Sec", "en train d'écrire\ndu bord"))
 
     def test_a_pressure_can_be_unknown(self) -> None:
+        other = self.db.list_dives()[1].uid
+        self.db.update_annotations(other, pressure_start=200, pressure_end=80)
         window = self.open("")
         uid = window.current.uid
         window.start_spin.setValue(200)
@@ -338,6 +340,100 @@ class WindowTests(WindowCase):
             window.export_csv()
         row = next(row for row in csv_import.parse_csv_file(target).rows if row.pressure_end == 0)
         self.assertEqual(row.pressure_start, 200)
+
+    def test_pressures_are_suggested_not_assumed(self) -> None:
+        window = self.open("")
+        self.assertTrue(window.start_spin.unknown.isChecked())
+        self.assertIsNone(window.current_stats.sac)
+        window.start_spin.unknown.click()
+        self.assertEqual(window.start_spin.value(), window.settings.pressure_start)
+
+    def test_conditions_are_saved(self) -> None:
+        window = self.open("")
+        uid = window.current.uid
+        window.visibility_spin.setValue(12)
+        window.weight_spin.setValue(0)
+        window.suit_combo.setCurrentText("5 mm")
+        window.drift_combo.setCurrentIndex(window.drift_combo.findData("light"))
+        window.species_edit.setText("poulpe")
+        depth = window.current.max_depth
+        window.depth_spin.setValue(99)  # mesure par l'ordinateur: on n'y touche pas
+        window.save_annotations()
+        row = next(row for row in self.db.list_dives() if row.uid == uid)
+        self.assertEqual((row.visibility, row.weight, row.suit, row.drift, row.species),
+                         (12, 0, "5 mm", "light", "poulpe"))
+        self.assertEqual(row.max_depth, depth)
+        self.assertFalse(window.measures_box.isVisible())
+        window.weight_spin.setValue(-1)
+        window.save_annotations()
+        self.assertIsNone(window.current.weight)
+        target = self.home / "conditions.csv"
+        with mock.patch.object(
+            QtWidgets.QFileDialog, "getSaveFileName", lambda *_args: (str(target), "")
+        ):
+            window.export_csv()
+        kept = [row for row in csv_import.parse_csv_file(target).rows if row.species]
+        self.assertEqual([(row.visibility, row.suit, row.drift) for row in kept],
+                         [(12, "5 mm", "light")])
+
+    def test_a_dive_is_added_by_hand(self) -> None:
+        window = self.open("")
+
+        def fill(dialog) -> int:
+            dialog.site.setText("Le Sec")
+            dialog.depth.setValue(18.5)
+            dialog._add()
+            return QtWidgets.QDialog.DialogCode.Accepted
+
+        with mock.patch.object(dialogs.ManualDiveDialog, "exec", fill):
+            window.add_dive()
+        self.assertEqual((window.current.site, window.current.max_depth), ("Le Sec", 18.5))
+        self.assertTrue(window.current.manual)
+        self.assertIsNone(window.current.temp_min)
+        window.minutes_spin.setValue(41)
+        window.save_annotations()
+        self.assertEqual(window.current.duration, 41 * 60)
+
+    def test_several_dives_change_together(self) -> None:
+        window = self.open("")
+        window.table.selectAll()
+        self.assertTrue(window.edit_button.isEnabled())
+        before = {row.uid: row.site for row in self.db.list_dives()}
+
+        def fill(dialog) -> int:
+            self.assertFalse(dialog.save_button.isEnabled())
+            dialog.checks["buddy"].setChecked(True)
+            dialog.buddy.setText("Camille")
+            dialog._apply()
+            return QtWidgets.QDialog.DialogCode.Accepted
+
+        with mock.patch.object(dialogs.BulkEditDialog, "exec", fill):
+            window.edit_dives(window._selected_summaries())
+        rows = self.db.list_dives()
+        self.assertEqual({row.buddy for row in rows}, {"Camille"})
+        self.assertEqual({row.uid: row.site for row in rows}, before)
+        self.assertEqual(window.groups_page.groups["buddy"][0].name, "Camille")
+
+    def test_history_diver_and_year_picture(self) -> None:
+        window = self.open("")
+        window.diver_page.level.setText("Niveau 2")
+        window.diver_page.level.editingFinished.emit()
+        window.diver_page.deadlines["medical_until"].set_value("2020-05-01")
+        self.assertEqual(self.db.diver()["level"], "Niveau 2")
+        self.assertEqual(self.db.diver()["medical_until"], "2020-05-01")
+        self.assertIn("Certificat", window.notice.text())
+        window._follow_notice("diver")
+        self.assertIs(window.tabs.currentWidget(), window.diver_page)
+        window._on_new_version("99.0.0")
+        self.assertIn("99.0.0", window.notice.text())
+        shown = []
+        with mock.patch.object(dialogs.ImageDialog, "exec", lambda dialog: shown.append(dialog)):
+            window.history_page.picture_button.click()
+        self.assertGreater(shown[0].image.width(), 1000)
+        uid = self.db.list_dives()[-1].uid
+        window.search.setText("introuvable")
+        window.open_dive(uid)
+        self.assertEqual(window.current.uid, uid)
 
     def test_an_empty_logbook_opens(self) -> None:
         for row in self.db.list_dives():

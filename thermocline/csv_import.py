@@ -19,13 +19,12 @@ from typing import TYPE_CHECKING
 
 from .i18n import T
 from .models import Dive, DiveMode, GasMix
-from .storage import ImportResult
+from .storage import DRIFTS, MANUAL_SERIAL, ImportResult
 
 if TYPE_CHECKING:
     from .storage import Database
 
-DEVICE_SERIAL = "csv-import"
-"""Serial factice des plongees saisies via CSV, pour les distinguer d'un ordinateur reel."""
+DEVICE_SERIAL = MANUAL_SERIAL
 
 # Cle normalisee (minuscules, sans accents ni espaces) -> champ interne.
 _COLUMN_ALIASES: dict[str, str] = {
@@ -68,6 +67,20 @@ _COLUMN_ALIASES: dict[str, str] = {
     "note": "rating",
     "notation": "rating",
     "rating": "rating",
+    "visibilite_m": "visibility",
+    "visibilite": "visibility",
+    "visibility": "visibility",
+    "lestage_kg": "weight",
+    "lestage": "weight",
+    "weight": "weight",
+    "combinaison": "suit",
+    "suit": "suit",
+    "courant": "drift",
+    "current": "drift",
+    "vu": "species",
+    "species": "species",
+    "exercices": "exercises",
+    "exercises": "exercises",
     "bloc_l": "tank_volume",
     "bloc": "tank_volume",
     "tank_volume": "tank_volume",
@@ -112,6 +125,12 @@ class CsvDiveRow:
     pressure_end: float | None = None
     dive_number: int | None = None
     training: bool | None = None
+    visibility: float | None = None
+    weight: float | None = None
+    suit: str = ""
+    drift: str = ""
+    species: str = ""
+    exercises: str = ""
     duplicate: bool = False
 
     @property
@@ -226,6 +245,12 @@ def _row_from_values(line_no: int, values: dict[str, str]) -> CsvDiveRow:
         pressure_end=_parse_float(values.get("pressure_end")),
         dive_number=_parse_int(values.get("dive_number")),
         training=True if _parse_int(values.get("training")) else None,
+        visibility=_parse_float(values.get("visibility")),
+        weight=_parse_float(values.get("weight")),
+        suit=values.get("suit", ""),
+        drift=values.get("drift", "") if values.get("drift") in DRIFTS else "",
+        species=values.get("species", ""),
+        exercises=values.get("exercises", ""),
     )
 
 
@@ -359,6 +384,12 @@ def import_rows(db: Database, rows: list[CsvDiveRow]) -> ImportResult:
                 row.pressure_end,
                 row.dive_number,
                 row.training,
+                row.visibility,
+                row.weight,
+                row.suit or None,
+                row.drift or None,
+                row.species or None,
+                row.exercises or None,
             )
         ):
             db.update_annotations(
@@ -371,5 +402,11 @@ def import_rows(db: Database, rows: list[CsvDiveRow]) -> ImportResult:
                 pressure_end=row.pressure_end,
                 dive_number=row.dive_number,
                 training=row.training,
+                visibility=row.visibility,
+                weight=row.weight,
+                suit=row.suit or None,
+                drift=row.drift or None,
+                species=row.species or None,
+                exercises=row.exercises or None,
             )
     return result

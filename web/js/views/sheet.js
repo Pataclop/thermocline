@@ -27,6 +27,48 @@ async function download({ lat, lon, query }) {
   }
 }
 
+/** Boutons qui enregistrent ou partagent l'image rendue par `picture`. */
+function delivery(name, picture) {
+  const deliver = (action) => busy(async () => {
+    if (!picture()) return;
+    const done = await platform[action](name, picture());
+    if (done) toast(done);
+  });
+  const buttons = [
+    button(t("save_image"), deliver("saveImage"), { symbol: "file" }),
+    button(t("share"), deliver("shareImage"), { symbol: "share", kind: "primary" }),
+  ];
+  return {
+    node: el("div", { class: "actions" }, buttons),
+    set ready(value) { for (const item of buttons) item.disabled = !value; },
+  };
+}
+
+/** Le bilan d'une annee, en image. */
+export async function openYear(year) {
+  const title = t("year_title", { year });
+  let image = null;
+  const stage = el("div", { class: "sheet-stage" }, el("div", { class: "spinner" }));
+  const tools = delivery(`bilan-${year}.png`, () => image);
+  tools.ready = false;
+  const closed = dialog((close) => el("div", { class: "picker" },
+    el("header", { class: "bar" }, iconButton("close", t("close"), () => close()),
+      el("div", { class: "titles" }, el("h1", {}, title))),
+    stage,
+    el("div", { class: "picker-tools" }, tools.node)), { label: title, full: true });
+  try {
+    image = paint(await call("draw_year", { year, widths: await widths() }));
+    image.setAttribute("role", "img");
+    image.setAttribute("aria-label", title);
+    stage.replaceChildren(image);
+    tools.ready = true;
+  } catch (error) {
+    stage.replaceChildren();
+    fail(error);
+  }
+  await closed;
+}
+
 export async function openSheet(dive) {
   const [designs, settings] = await Promise.all([call("designs"), call("settings")]);
   const look = {
@@ -42,17 +84,11 @@ export async function openSheet(dive) {
   const stage = el("div", { class: "sheet-stage", "aria-busy": "true" });
   const note = el("p", { class: "note", role: "status" });
   const spinner = el("div", { class: "spinner" });
-  const deliver = (action) => busy(async () => {
-    if (!image) return;
-    const done = await platform[action](name, image);
-    if (done) toast(done);
-  });
-  const share = button(t("share"), deliver("shareImage"), { symbol: "share", kind: "primary" });
-  const keep = button(t("save_image"), deliver("saveImage"), { symbol: "file" });
+  const tools = delivery(name, () => image);
 
   async function draw() {
     const mine = ++turn;
-    share.disabled = keep.disabled = true;
+    tools.ready = false;
     note.textContent = "";
     stage.append(spinner);
     try {
@@ -81,7 +117,7 @@ export async function openSheet(dive) {
         show(sheet);
       }
       note.textContent = look.map && !sheet.placed ? t("sheet_unplaced") : "";
-      share.disabled = keep.disabled = false;
+      tools.ready = true;
     } catch (error) {
       if (mine === turn) fail(error);
     } finally {
@@ -110,7 +146,7 @@ export async function openSheet(dive) {
       note,
       field(t("sheet_design"), style),
       el("div", { class: "sheet-checks" }, check("speed", t("ascent_speed")), check("map", t("sheet_map"))),
-      el("div", { class: "actions" }, keep, share))), { label: t("sheet"), full: true });
+      tools.node)), { label: t("sheet"), full: true });
   draw();
   await closed;
   turn++;

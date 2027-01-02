@@ -117,6 +117,8 @@ class Settings:
     geometry: str = ""
     """Geometrie de la fenetre, encodee en base64 par Qt."""
     confirm_hide: bool = True
+    check_updates: bool = True
+    """Demande a l'ouverture a GitHub s'il existe une version plus recente."""
 
     # -- connexion a l'ordinateur
     port: str = ""
@@ -137,7 +139,7 @@ class Settings:
     demo_model: str = "Quad"
     """Modele imite par le mode demonstration."""
 
-    # -- bloc et consommation
+    # -- bloc et consommation: valeurs proposees a la saisie, jamais supposees
     tank_volume: float = 12.0
     pressure_start: float = 195.0
     pressure_end: float = 52.0

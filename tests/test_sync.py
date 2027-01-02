@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import datetime as _dt
 import hashlib
 import json
 import os
@@ -151,6 +152,73 @@ class SyncTest(unittest.TestCase):
             self.assertEqual((dive.site, dive.buddy), ("Le Sec", "Camille"))
             self.assertEqual(dive.notes, "du bord\ndu PC")
         self.assertEqual(result.conflicts, [uid])
+
+    def test_conditions_and_diver_travel(self) -> None:
+        self.both()
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, visibility=8.0, weight=0, suit="7 mm", drift="light")
+        self.pc[0].update_diver({"level": "N2", "medical_until": "2027-05-01"})
+        self.sync(self.pc)
+        self.assertEqual(self.sync(self.phone).conflicts, [])
+        dive = self.first(self.phone)
+        self.assertEqual((dive.visibility, dive.weight, dive.suit, dive.drift),
+                         (8, 0, "7 mm", "light"))
+        self.assertEqual(self.phone[0].diver(), self.pc[0].diver())
+        self.phone[0].update_annotations(uid, visibility=-1)
+        self.phone[0].update_diver({"level": ""})
+        self.sync(self.phone)
+        self.sync(self.pc)
+        self.assertIsNone(self.first(self.pc).visibility)
+        self.assertEqual(self.pc[0].diver()["level"], "")
+
+    def test_an_older_version_loses_nothing(self) -> None:
+        self.both()
+        uid = self.first(self.pc).uid
+        self.pc[0].update_annotations(uid, visibility=8.0, species="Poulpe")
+        self.pc[0].update_diver({"level": "N2"})
+        self.sync(self.pc)
+
+        flatten = sync._flatten
+
+        def old_flatten(tree: dict) -> dict:
+            return {key: value for key, value in flatten(tree).items() if key[0] != "plongeur"}
+
+        old = {name: sync.FIELDS[name] for name in sync.OLD_FIELDS}
+        with (mock.patch.object(sync, "FIELDS", old), mock.patch.object(sync, "_flatten", old_flatten),
+              mock.patch.object(Database, "diver", lambda _self: {})):
+            self.phone[0].update_annotations(uid, buddy="Maya")
+            self.sync(self.phone)
+        base = json.loads(self.phone[0].conn.execute(
+            "SELECT value FROM meta WHERE key = ?", (sync.BASE_KEY,)).fetchone()[0])
+        del base["champs"]
+        with self.phone[0].conn:
+            self.phone[0].conn.execute(
+                "UPDATE meta SET value = ? WHERE key = ?", (json.dumps(base), sync.BASE_KEY))
+        self.assertNotIn("plongeur", json.loads(self.github.files[sync.LOGBOOK]))
+
+        # Le PC ne prend pas l'absence pour une suppression, et le telephone mis
+        # a jour recoit ce qu'il ne savait pas lire.
+        self.sync(self.pc)
+        self.sync(self.phone)
+        for device in (self.pc, self.phone):
+            dive = self.first(device)
+            self.assertEqual((dive.visibility, dive.species, dive.buddy), (8, "Poulpe", "Maya"))
+            self.assertEqual(device[0].diver()["level"], "N2")
+
+    def test_a_corrected_date_keeps_the_notes(self) -> None:
+        self.both()
+        uid = self.pc[0].create_dive(_dt.datetime(2024, 6, 16, 10), 12, 1800, site="Lac")
+        self.pc[0].update_annotations(uid, notes="Brr", weight=4)
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.pc[0].update_record(uid, started_at=_dt.datetime(2024, 7, 1, 9), max_depth=14)
+        self.sync(self.pc)
+        self.sync(self.phone)
+        self.assertEqual(self.phone[0].list_dives(), self.pc[0].list_dives())
+        dive = self.first(self.phone)
+        self.assertEqual((dive.started_at.month, dive.max_depth, dive.site, dive.notes, dive.weight),
+                         (7, 14, "Lac", "Brr", 4))
+        self.assertEqual(sum(uid in path for path in self.github.files), 1)
 
     def test_importing_the_same_dives_twice_keeps_the_notes(self) -> None:
         self.fill(self.pc)

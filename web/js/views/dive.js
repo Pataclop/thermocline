@@ -242,6 +242,8 @@ export async function diveView(uid) {
     }
   };
   landscape.addEventListener("change", turn);
+  // Sans ordinateur, presque rien n'est mesure: on ne montre pas les cases vides.
+  const tiles = dive.manual ? dive.cards.filter((item) => item.value !== "-") : dive.cards;
   const node = el("div", { class: "page" },
       el("header", { class: "bar" },
         iconButton("back", t("back"), () => back(), { class: "icon-button only-narrow" }),
@@ -257,7 +259,7 @@ export async function diveView(uid) {
           dive.demo && el("em", {}, t("demo_tag")),
           dive.parts > 1 && el("em", {}, t("parts_tag", { n: dive.parts }))),
         profileCard(dive, cursor, range, landscape),
-        el("div", { class: "tiles-row" }, dive.cards.map((item) => el("div", { class: `tile ${item.tone}` },
+        el("div", { class: "tiles-row" }, tiles.map((item) => el("div", { class: `tile ${item.tone}` },
           el("span", {}, item.label), el("strong", {}, item.value), el("small", {}, item.hint)))),
         logbookCard(dive),
         curvesCard(dive, cursor, range),

@@ -64,7 +64,15 @@ FIELDS: dict[str, Any] = {
     "dive_number": None,
     "training": 0,
     "joined_to": None,
+    "visibility": None,
+    "weight": None,
+    "suit": "",
+    "drift": "",
+    "species": "",
+    "exercises": "",
 }
+OLD_FIELDS = ("site", "buddy", "notes", "rating", "dive_number", "training", "joined_to")
+"""Champs des versions qui ne notaient pas encore lesquels elles connaissaient."""
 #: Le bloc forme un tout: melanger deux saisies donnerait une consommation fausse.
 TANK = ("tank_volume", "pressure_start", "pressure_end", "tank_edited", "tank_source")
 
@@ -194,7 +202,7 @@ def local_entries(db: Database) -> Entries:
     for row in _real_dives(db):
         for name, default in FIELDS.items():
             value = row[name]
-            entries["plongees", row["uid"], name] = default if value is None else value
+            entries["plongees", row["uid"], name] = default if value is None else _number(value)
         entries["plongees", row["uid"], "bloc"] = [_number(row[name]) for name in TANK]
     for site, spot in places.positions().items():
         entries["lieux", site] = [_number(value) for value in spot]
@@ -204,6 +212,8 @@ def local_entries(db: Database) -> Entries:
         ]
     for row in _rows(db, "SELECT * FROM devices WHERE serial <> ?", SIMULATED_SERIAL):
         entries["ordinateurs", row["serial"]] = [_number(row[name]) for name in DEVICE]
+    for name, value in db.diver().items():
+        entries["plongeur", name] = value
     return entries
 
 
@@ -219,7 +229,7 @@ def _nest(entries: Entries) -> dict[str, Any]:
 
 def _flatten(tree: dict[str, Any]) -> Entries:
     entries: Entries = {}
-    for section in ("lieux", "masquees", "ordinateurs"):
+    for section in ("lieux", "masquees", "ordinateurs", "plongeur"):
         for name, value in tree.get(section, {}).items():
             entries[section, name] = value
     for uid, fields in tree.get("plongees", {}).items():
@@ -240,6 +250,8 @@ _ABSENT = object()
 
 def _is_blank(key: Key, value: Any) -> bool:
     """Vrai si personne n'a rien saisi: ca ne doit jamais effacer une saisie."""
+    if key[0] == "plongeur":
+        return not value
     if key[0] != "plongees":
         return False
     return not value[TANK.index("tank_edited")] if key[2] == "bloc" else value == FIELDS.get(key[2])
@@ -289,7 +301,14 @@ def _load_base(db: Database) -> tuple[Entries, dict[str, str]]:
     if not rows:
         return {}, {}
     content = json.loads(rows[0]["value"])
-    return _flatten(content["carnet"]), content["fichiers"]
+    base = _flatten(content["carnet"])
+    # Un champ que cet appareil ne connaissait pas encore n'a pas pu y etre
+    # efface: sans cela, sa valeur vide effacerait celle des autres appareils.
+    known = {*content.get("champs", OLD_FIELDS), "bloc"}
+    return {
+        key: value for key, value in base.items()
+        if key[0] != "plongees" or key[2] in known or key[2] not in FIELDS
+    }, content["fichiers"]
 
 
 def forget(db: Database) -> None:
@@ -350,6 +369,8 @@ def _write_entry(db: Database, key: Key, value: Any) -> None:
         )
     elif section == "lieux":
         places.remember(name, *value)
+    elif section == "plongeur":
+        db.write_diver({name: value})
 
 
 def _remove_entry(db: Database, key: Key) -> None:
@@ -486,12 +507,16 @@ def _attempt(db: Database, root: str) -> Generator[Request, Response, SyncResult
         if content.get("version", 0) > FORMAT:
             raise SyncError(T("Ce carnet vient d'une version plus récente : mettez Thermocline à jour."))
         theirs = _flatten(content)
+    base, base_files = _load_base(db)
+    if not any(key[0] == "plongeur" for key in theirs):
+        # Une version anterieure reecrit le carnet sans cette partie: ce n'est
+        # pas une suppression.
+        theirs.update({key: value for key, value in base.items() if key[0] == "plongeur"})
     their_files = {
         path: sha for path, sha in remote.items()
         if path.startswith(DIVES) and path.endswith(".json")
     }
 
-    base, base_files = _load_base(db)
     mine = local_entries(db)
     texts = {dive_path(row): dive_file(db, row) for row in _real_dives(db)}
     my_files = {path: blob_sha(text) for path, text in texts.items()}
@@ -535,7 +560,7 @@ def _attempt(db: Database, root: str) -> Generator[Request, Response, SyncResult
         updated=len({
             key[:2] for key, value in merged.items()
             if mine.get(key, _ABSENT) != value
-            and (key[0] == "lieux" or (key[0] == "plongees" and key in mine))
+            and (key[0] in ("lieux", "plongeur") or (key[0] == "plongees" and key in mine))
         }),
         conflicts=sorted({key[1] for key in clashes if key[1] in kept_uids or key[0] == "lieux"}),
     )
@@ -607,22 +632,27 @@ def _apply(
             base.pop(key, None)
             if key in mine:
                 base[key] = mine[key]
+        rewritten = set()
         for path in my_files:
             if path not in files:
                 uid = _uid_of(path)
+                rewritten.add(uid)
                 db.conn.execute("DELETE FROM samples WHERE dive_uid = ?", (uid,))
                 db.conn.execute("DELETE FROM dives WHERE uid = ?", (uid,))
         for text in downloaded.values():
             _write_dive(db, text)
         for key, value in merged.items():
-            if key not in touched and mine.get(key, _ABSENT) != value:
-                _write_entry(db, key, value)
+            # Une plongee dont la date a ete corrigee change de fichier: la
+            # ligne est refaite, ses saisies aussi.
+            redone = key[0] == "plongees" and key[1] in rewritten
+            if redone or (key not in touched and mine.get(key, _ABSENT) != value):
+                _write_entry(db, key, now.get(key, value) if key in touched else value)
         for key in mine:
             if key not in merged and key not in touched:
                 _remove_entry(db, key)
         db.conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-            (BASE_KEY, _dump({"carnet": _nest(base), "fichiers": files})),
+            (BASE_KEY, _dump({"carnet": _nest(base), "fichiers": files, "champs": list(FIELDS)})),
         )
 
 

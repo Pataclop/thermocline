@@ -17,6 +17,7 @@ import datetime as _dt
 import json
 import logging
 import sqlite3
+import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from enum import Enum
@@ -99,6 +100,12 @@ CREATE TABLE IF NOT EXISTS dives (
     dive_number     INTEGER,
     training        INTEGER DEFAULT 0,
     joined_to       TEXT,
+    visibility      REAL,
+    weight          REAL,
+    suit            TEXT DEFAULT '',
+    drift           TEXT DEFAULT '',
+    species         TEXT DEFAULT '',
+    exercises       TEXT DEFAULT '',
     imported_at     TEXT NOT NULL,
     raw             BLOB,
     UNIQUE (device_serial, fingerprint)
@@ -147,7 +154,23 @@ MIGRATIONS: tuple[tuple[str, str], ...] = (
     ("dive_number", "INTEGER"),
     ("training", "INTEGER DEFAULT 0"),
     ("joined_to", "TEXT"),
+    ("visibility", "REAL"),
+    ("weight", "REAL"),
+    ("suit", "TEXT DEFAULT ''"),
+    ("drift", "TEXT DEFAULT ''"),
+    ("species", "TEXT DEFAULT ''"),
+    ("exercises", "TEXT DEFAULT ''"),
 )
+
+MANUAL_SERIAL = "csv-import"
+"""Numero de serie des plongees saisies a la main ou venues d'un tableur."""
+
+DRIFTS = ("none", "light", "medium", "strong")
+"""Forces de courant; une chaine vide quand le plongeur n'a rien note."""
+
+DIVER_KEY = "plongeur"
+DIVER_FIELDS = ("level", "level_date", "medical_until", "licence_until", "gear_until")
+"""Ce qui concerne le plongeur et non une plongee; les dates sont en ISO."""
 
 
 @dataclass
@@ -185,10 +208,33 @@ class DiveSummary:
     fraction: int = 0
     """Rang d'une fosse depuis la derniere vraie plongee: le 2 de `6.2`."""
 
+    visibility: float | None = None
+    """Visibilite en metres, si elle a ete notee."""
+    weight: float | None = None
+    """Lestage en kilos; zero veut dire sans plomb."""
+    suit: str = ""
+    drift: str = ""
+    """Courant: une valeur de `DRIFTS`, ou rien."""
+    species: str = ""
+    """Ce que le plongeur a vu."""
+    exercises: str = ""
+    """Exercices valides pendant la plongee."""
+
     parts: int = 1
     """Nombre d'enregistrements de l'ordinateur joints en cette plongee."""
     surface: int = 0
     """Temps en surface entre ces enregistrements (s), hors de `duration`."""
+
+    @property
+    def manual(self) -> bool:
+        """Saisie a la main: date, profondeur et duree peuvent etre corrigees."""
+        return self.device_serial == MANUAL_SERIAL
+
+    @property
+    def drift_label(self) -> str:
+        return {
+            "none": T("aucun"), "light": T("faible"), "medium": T("moyen"), "strong": T("fort"),
+        }.get(self.drift, "")
 
     @property
     def ended_at(self) -> _dt.datetime:
@@ -500,11 +546,18 @@ class Database:
         pressure_end: float | None = None,
         dive_number: int | None = None,
         training: bool | None = None,
+        visibility: float | None = None,
+        weight: float | None = None,
+        suit: str | None = None,
+        drift: str | None = None,
+        species: str | None = None,
+        exercises: str | None = None,
     ) -> None:
         """Met a jour les champs saisis par le plongeur.
 
         `None` laisse un champ tel quel; `dive_number=0` retire le numero, et
-        une pression de zero la declare inconnue.
+        une pression de zero la declare inconnue. Une visibilite ou un lestage
+        negatif efface la valeur.
         """
         updates: dict[str, object | None] = {
             "site": site,
@@ -514,16 +567,30 @@ class Database:
             "tank_volume": tank_volume,
             "pressure_start": pressure_start,
             "pressure_end": pressure_end,
+            "suit": suit,
+            "drift": drift,
+            "species": species,
+            "exercises": exercises,
         }
         pairs = {key: value for key, value in updates.items() if value is not None}
         if dive_number is not None:
             pairs["dive_number"] = dive_number or None
         if training is not None:
             pairs["training"] = int(training)
+        for name, value in (("visibility", visibility), ("weight", weight)):
+            if value is not None:
+                pairs[name] = value if value >= 0 else None
         if not pairs:
             return
-        # Des que le bloc est saisi, la fiche cesse d'afficher une hypothese.
         if {"tank_volume", "pressure_start", "pressure_end"} & pairs.keys():
+            row = self.conn.execute(
+                "SELECT tank_source FROM dives WHERE uid = ?", (uid,)
+            ).fetchone()
+            if row is not None and (row["tank_source"] or "default") == TankSource.DEFAULT.value:
+                # La base garde le bloc habituel: la pression que le plongeur
+                # n'a pas saisie ne doit pas passer pour une vraie.
+                pairs.setdefault("pressure_start", 0.0)
+                pairs.setdefault("pressure_end", 0.0)
             pairs["tank_edited"] = 1
             pairs["tank_source"] = TankSource.USER.value
         assignments = ", ".join(f"{key} = ?" for key in pairs)
@@ -531,6 +598,72 @@ class Database:
             self.conn.execute(
                 f"UPDATE dives SET {assignments} WHERE uid = ?", (*pairs.values(), uid)
             )
+
+    def create_dive(
+        self,
+        started_at: _dt.datetime,
+        max_depth: float = 0.0,
+        duration: int = 0,
+        temp_min: float | None = None,
+        salinity: str = "salt",
+        site: str = "",
+    ) -> str:
+        """Ajoute une plongee faite sans ordinateur; rend son identifiant."""
+        dive = Dive(
+            datetime=started_at, mode=DiveMode.AIR, max_depth=max_depth, avg_depth=None,
+            duration=duration, temperature_min=temp_min, salinity=salinity,
+            gasmixes=[GasMix()], device_serial=MANUAL_SERIAL,
+            fingerprint=uuid.uuid4().hex[:20],
+        )
+        self.add_dive(dive, site=site)
+        return dive.uid
+
+    def update_record(
+        self, uid: str, *, started_at: _dt.datetime | None = None,
+        max_depth: float | None = None, duration: int | None = None,
+        temp_min: float | None = None,
+    ) -> None:
+        """Corrige les mesures d'une plongee saisie a la main, jamais celles d'un ordinateur.
+
+        Une temperature sous -5 °C efface la valeur.
+        """
+        pairs: dict[str, object | None] = {}
+        if started_at is not None:
+            pairs["started_at"] = started_at.isoformat(timespec="seconds")
+        if max_depth is not None:
+            pairs["max_depth"] = max_depth
+        if duration is not None:
+            pairs["duration"] = duration
+        if temp_min is not None:
+            pairs["temp_min"] = temp_min if temp_min > -5 else None
+        if not pairs:
+            return
+        assignments = ", ".join(f"{key} = ?" for key in pairs)
+        with self.conn:
+            self.conn.execute(
+                f"UPDATE dives SET {assignments} WHERE uid = ? AND device_serial = ?",
+                (*pairs.values(), uid, MANUAL_SERIAL),
+            )
+
+    # -- plongeur -----------------------------------------------------------
+
+    def diver(self) -> dict[str, str]:
+        """Niveau et echeances du plongeur; une chaine vide si rien n'est note."""
+        row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (DIVER_KEY,)).fetchone()
+        known = json.loads(row["value"]) if row else {}
+        return {name: str(known.get(name, "")) for name in DIVER_FIELDS}
+
+    def update_diver(self, values: dict[str, str]) -> None:
+        with self.conn:
+            self.write_diver(values)
+
+    def write_diver(self, values: dict[str, str]) -> None:
+        """Comme `update_diver`, dans la transaction en cours."""
+        content = self.diver() | {k: v for k, v in values.items() if k in DIVER_FIELDS}
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+            (DIVER_KEY, json.dumps(content, ensure_ascii=False)),
+        )
 
     def number_dives(self, uids: Iterable[str], first: int) -> None:
         """Numerote des plongees a la suite, dans l'ordre donne."""
@@ -714,7 +847,8 @@ class Database:
                    max_depth, avg_depth, temp_min, temp_max, gasmixes, site,
                    buddy, notes, rating, salinity, tank_volume, pressure_start,
                    pressure_end, tank_edited, tank_source, dive_number,
-                   training, joined_to
+                   training, joined_to, visibility, weight, suit, drift,
+                   species, exercises
             FROM dives
             ORDER BY started_at {direction}
             """
@@ -808,6 +942,10 @@ class Database:
         return [(row["slot"] * bucket, int(row["seconds"] or 0)) for row in rows]
 
     def _summary_from_row(self, row: sqlite3.Row) -> DiveSummary:
+        source = row["tank_source"] or TankSource.DEFAULT.value
+        # Les pressions habituelles ne sont qu'une supposition: tant que rien
+        # n'est saisi ni mesure, la plongee n'en a pas.
+        known = source != TankSource.DEFAULT.value
         return DiveSummary(
             uid=row["uid"],
             number=0,
@@ -824,15 +962,21 @@ class Database:
             notes=row["notes"] or "",
             rating=row["rating"] or 0,
             tank_volume=row["tank_volume"] or 0.0,
-            pressure_start=row["pressure_start"] or 0.0,
-            pressure_end=row["pressure_end"] or 0.0,
+            pressure_start=row["pressure_start"] or 0.0 if known else 0.0,
+            pressure_end=row["pressure_end"] or 0.0 if known else 0.0,
             tank_edited=bool(row["tank_edited"]),
-            tank_source=row["tank_source"] or TankSource.DEFAULT.value,
+            tank_source=source,
             device_serial=row["device_serial"],
             fingerprint=row["fingerprint"],
             salinity=row["salinity"] or "salt",
             dive_number=row["dive_number"],
             training=bool(row["training"]),
+            visibility=row["visibility"],
+            weight=row["weight"],
+            suit=row["suit"] or "",
+            drift=row["drift"] or "",
+            species=row["species"] or "",
+            exercises=row["exercises"] or "",
         )
 
     # -- import -------------------------------------------------------------

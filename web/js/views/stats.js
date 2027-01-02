@@ -4,6 +4,7 @@ import { columns, lineChart, rows, table } from "../charts.js";
 import { language, t } from "../i18n.js";
 import { call } from "../store.js";
 import { card, el, hours } from "../ui.js";
+import { shortcuts } from "./history.js";
 
 /** Graduations du temps en debuts de mois ou d'annee. */
 function dateTicks(low, high, wanted) {
@@ -29,11 +30,12 @@ export async function statsView() {
   const tile = (label, value) => el("div", { class: "tile" }, el("span", {}, label), el("strong", {}, value));
   const counts = (pairs) => pairs.map(([label, value]) => ({ label: String(label) || t("no_site"), value }));
   const growth = data.cumulative.map(([moment, value]) => [new Date(moment).getTime(), value]);
+  const gas = data.sac.map(([moment, value]) => [new Date(moment).getTime(), value]);
   const months = counts(data.per_month);
   return {
     node: el("div", { class: "page" },
       el("header", { class: "bar" }, el("div", { class: "titles" }, el("h1", {}, t("nav_stats")))),
-      el("div", { class: "content" }, data.total
+      el("div", { class: "content" }, shortcuts(), data.total
         ? [
           el("div", { class: "tiles-row" },
             tile(t("stat_total"), String(data.total)),
@@ -46,6 +48,14 @@ export async function statsView() {
             growth.length > 1 && card(t("cumulative"), lineChart(growth, {
               name: t("nav_dives"), color: "--ascent", format: (value) => value.toFixed(0),
               summary: String(data.total), zero: true, height: 160, xTicks: dateTicks,
+              xFormat: (moment) => new Date(moment).toLocaleDateString(language()),
+            })),
+            gas.length > 1 && card(t("consumption"), lineChart(gas, {
+              name: t("consumption_name"), color: "--pressure", format: (value) => `${value.toFixed(1)} L/min`,
+              summary: t("average", {
+                value: `${(gas.reduce((sum, [, value]) => sum + value, 0) / gas.length).toFixed(1)} L/min`,
+              }),
+              height: 160, xTicks: dateTicks, hint: t("consumption_hint"),
               xFormat: (moment) => new Date(moment).toLocaleDateString(language()),
             })),
             data.per_year.length > 1 && card(t("per_year"), rows(counts(data.per_year), { color: "--depth" })),

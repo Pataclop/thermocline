@@ -248,7 +248,7 @@ class Data:
         if self.title == self.long_number:
             self.number = self.short_number = self.long_number = ""
         self.buddy = T("Avec {buddy}").format(buddy=summary.buddy) if summary.buddy else ""
-        self.notes = " ".join(summary.notes.split())
+        self.notes = " ".join(sheet.notes(summary).split())
         self.lift = 0.0 if self.buddy or summary.rating else 6.5
         """Remontee des notes quand la ligne du binome est vide (mm)."""
         self.date = dates.long_date(summary.started_at)

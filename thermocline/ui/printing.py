@@ -19,10 +19,12 @@ from ..i18n import T
 from ..models import Dive, Sample
 from ..storage import DiveSummary
 from . import qtcanvas
+from .dialogs import ImageDialog
 
 MARGIN = 7.0
 """Marge en mm: la plupart des imprimantes laissent 4 a 6 mm de blanc."""
 PREVIEW_DPI = 300
+IMAGE_DPI = 300
 CHART_SHARE = 0.34
 """Part de la hauteur de page donnee a la courbe."""
 BLANK = 24.0
@@ -183,7 +185,7 @@ def draw_sheet(
     if summary.rating:
         people.append(T("Note : {rating}/5").format(rating=summary.rating))
     lines = [" · ".join(people)] if people else []
-    wrapped, _ = _wrap(" ".join(summary.notes.split()), painter.font(), painter.device(),
+    wrapped, _ = _wrap(" ".join(sheet.notes(summary).split()), painter.font(), painter.device(),
                        [inner * unit] * (MAX_NOTE_LINES - len(lines)))
     lines += wrapped
 
@@ -617,6 +619,10 @@ class PrintDialog(QtWidgets.QDialog):
         print_button.clicked.connect(self.print_paper)
         bottom = QtWidgets.QHBoxLayout()
         bottom.addWidget(pdf_button)
+        image_button = QtWidgets.QPushButton(T("Image à partager…"))
+        image_button.setToolTip(T("La fiche en image, à enregistrer, à copier ou à envoyer."))
+        image_button.clicked.connect(self.share_image)
+        bottom.addWidget(image_button)
         bottom.addStretch(1)
         bottom.addWidget(cancel_button)
         bottom.addWidget(print_button)
@@ -795,6 +801,20 @@ class PrintDialog(QtWidgets.QDialog):
                 write_pdf(path, self.items, self.fiche, self.paper, self.look),
                 T("Fiche enregistrée dans {path}").format(path=path),
             )
+
+    def share_image(self) -> None:
+        """Une seule fiche par image: la premiere de la feuille affichee."""
+        item = pages(self.items, self.fiche, self.paper)[self.page][0]
+        width, height = sheet.FICHE_SIZES[self.fiche]
+        unit = IMAGE_DPI / 25.4
+        image = QtGui.QImage(
+            round(width * unit), round(height * unit), QtGui.QImage.Format.Format_RGB32)
+        image.fill(QtCore.Qt.GlobalColor.white)
+        painter = QtGui.QPainter(image)
+        draw_sheet(painter, item, self.fiche, unit, self.look)
+        painter.end()
+        name = T("plongee-{moment:%Y%m%d-%H%M}.png").format(moment=item.summary.started_at)
+        ImageDialog(image, sheet.title(item.summary), name, self.settings.exports, self).exec()
 
     def _finish(self, success: bool, message: str) -> None:
         if not success:

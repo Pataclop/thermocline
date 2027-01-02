@@ -28,6 +28,7 @@ INDIRECT = {
 #: Chaines qui s'ecrivent pareil dans les deux langues: unites, symboles et
 #: valeurs mises en forme. Les lister evite qu'un vrai oubli passe inapercu.
 SAME_IN_BOTH = {
+    "Sites", "Conditions", "Shorty", "Type",
     " bar", "L/min", "ppO2", "ppO2 (bar)", "CNS", "CNS (%)", "CNS (%) · OTU",
     "OTU", "M-value", "Trimix", "Nitrox", "Air", "Python", "Version",
     "Thermocline", "Mode", "Design", "Position", "E", "Actions", "Record", "Diagnostic", "Interface",

@@ -1,43 +1,14 @@
 // Fiche du carnet. Seuls les champs touches sont envoyes: ce qu'un autre
 // appareil a change entre-temps n'est pas ecrase.
 
+import {
+  POOL, momentFields, numberInput, readAmount, suggestField, suits, textInput,
+} from "../fields.js";
 import { t } from "../i18n.js";
 import { back, guard } from "../router.js";
 import { call, loadDive, refresh } from "../store.js";
-import { button, busy, card, el, fail, field, icon, iconButton, readNumber, toast } from "../ui.js";
+import { button, busy, card, el, fail, field, icon, iconButton, toast } from "../ui.js";
 import { pickPlace } from "./place.js";
-
-/** Champ qui propose les noms deja saisis. */
-function completed(input, names) {
-  const list = el("ul", { class: "suggestions", hidden: true });
-  const hide = () => { list.hidden = true; };
-  const show = () => {
-    const typed = input.value.trim().toLocaleLowerCase();
-    const found = names.filter((name) => {
-      const text = name.toLocaleLowerCase();
-      return text.includes(typed) && text !== typed;
-    }).slice(0, 5);
-    list.replaceChildren(...found.map((name) => el("li", {}, el("button", {
-      type: "button", tabindex: "-1",
-      // Avant la perte du focus, qui refermerait la liste.
-      onpointerdown: (event) => event.preventDefault(),
-      onclick: () => {
-        input.value = name;
-        hide();
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        hide();
-      },
-    }, name))));
-    list.hidden = !found.length;
-  };
-  input.addEventListener("focus", show);
-  input.addEventListener("input", show);
-  input.addEventListener("blur", hide);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hide();
-  });
-  return el("div", { class: "completed" }, input, list);
-}
 
 function ratingField(start, onchange) {
   let rating = start;
@@ -63,14 +34,17 @@ function ratingField(start, onchange) {
   };
 }
 
-/** Pression du bloc, avec la case qui la declare inconnue: 0 dans le carnet. */
-function pressureField(start, label, unknownLabel, onchange) {
-  let known = start > 0 ? String(start) : "";
+/**
+ * Pression du bloc, avec la case qui la declare inconnue: 0 dans le carnet.
+ * `usual` est proposee a celui qui la connait finalement.
+ */
+function pressureField(start, usual, label, unknownLabel, onchange) {
+  let known = start > 0 ? String(start) : String(usual || "");
   const input = el("input", { type: "text", inputmode: "decimal", autocomplete: "off" });
   const box = el("input", { type: "checkbox", checked: !(start > 0), onchange: () => {
     if (box.checked) known = input.value;
     draw();
-    if (!box.checked) input.focus();
+    if (!box.checked) input.select();
     onchange();
   } });
   function draw() {
@@ -86,22 +60,64 @@ function pressureField(start, label, unknownLabel, onchange) {
   };
 }
 
+/** Mesures d'une plongee faite sans ordinateur: les seules qu'on puisse corriger. */
+function measures(start) {
+  const moment = momentFields(start.started_at);
+  const shown = {
+    max_depth: start.max_depth ? String(Number(start.max_depth.toFixed(1))) : "",
+    duration: start.duration ? String(Number((start.duration / 60).toFixed(1))) : "",
+    temp_min: start.temp_min === null ? "" : String(Number(start.temp_min.toFixed(1))),
+  };
+  const depth = numberInput(shown.max_depth);
+  const duration = numberInput(shown.duration);
+  const cold = numberInput(shown.temp_min);
+  // Une valeur arrondie a l'affichage, mais pas touchee, n'est pas un changement.
+  const read = (name, input, action) => (input.value.trim() === shown[name] ? start[name] : action());
+  return {
+    node: card(t("measures"), moment.node, el("div", { class: "trio" },
+      field(t("max_depth"), depth), field(t("duration"), duration), field(t("water_temperature"), cold))),
+    collect: () => ({
+      started_at: moment.value,
+      max_depth: read("max_depth", depth, () => readAmount(depth, t("max_depth"), { empty: 0 })),
+      duration: read("duration", duration, () =>
+        Math.round(readAmount(duration, t("duration"), { empty: 0 }) * 60)),
+      temp_min: read("temp_min", cold, () =>
+        readAmount(cold, t("water_temperature"), { empty: -10, low: -4 })) ?? -10,
+    }),
+  };
+}
+
 export async function formView(uid) {
   const dive = await loadDive(uid);
   const names = await call("suggestions");
-  const start = dive.form;
-  const text = (value, props) => el("input", { type: "text", value, autocomplete: "off", ...props });
-  const number = (value) => text(String(value), { inputmode: "decimal" });
+  // Un nombre negatif dit au carnet qu'une valeur n'est pas connue.
+  const start = {
+    ...dive.form, visibility: dive.form.visibility ?? -1, weight: dive.form.weight ?? -1,
+    temp_min: dive.form.temp_min ?? -10,
+  };
+  const measured = dive.manual ? measures(dive.form) : null;
 
-  const site = text(start.site, { maxlength: "120" });
-  const buddy = text(start.buddy, { maxlength: "200" });
-  const order = text(start.dive_number || "", { inputmode: "numeric", placeholder: t("automatic") });
+  const site = textInput(start.site, { maxlength: "120" });
+  const buddy = textInput(start.buddy, { maxlength: "200" });
+  const order = textInput(start.dive_number || "", { inputmode: "numeric", placeholder: t("automatic") });
   const training = el("input", { type: "checkbox", checked: start.training });
-  const volume = number(start.tank_volume);
-  const unknownNote = el("p", { class: "note" }, t("unknown_hint"));
+  const volume = numberInput(start.tank_volume);
+  const visibility = numberInput(dive.form.visibility);
+  const weight = numberInput(dive.form.weight);
+  const suit = textInput(start.suit, { maxlength: "80" });
+  const drift = el("select", {}, [
+    ["", t("drift_unset")], ["none", t("drift_none")], ["light", t("drift_light")],
+    ["medium", t("drift_medium")], ["strong", t("drift_strong")],
+  ].map(([value, label]) => el("option", { value, selected: value === start.drift }, label)));
+  const species = el("textarea", { rows: "2", value: start.species, placeholder: t("species_example") });
+  const exercises = el("textarea", { rows: "2", value: start.exercises, placeholder: t("exercises_example") });
+  const unknownNote = el("p", { class: "note" },
+    t(start.tank_source === "default" ? "tank_default" : "unknown_hint"));
   const showUnknown = () => { unknownNote.hidden = !first.unknown && !last.unknown; };
-  const first = pressureField(start.pressure_start, t("pressure_start"), t("start_unknown"), showUnknown);
-  const last = pressureField(start.pressure_end, t("pressure_end"), t("end_unknown"), showUnknown);
+  const first = pressureField(
+    start.pressure_start, dive.usual[0], t("pressure_start"), t("start_unknown"), showUnknown);
+  const last = pressureField(
+    start.pressure_end, dive.usual[1], t("pressure_end"), t("end_unknown"), showUnknown);
   showUnknown();
   const notes = el("textarea", { rows: "6", value: start.notes });
   const rating = ratingField(start.rating, () => {});
@@ -128,7 +144,7 @@ export async function formView(uid) {
   site.addEventListener("input", () => {
     clearTimeout(typing);
     typing = setTimeout(() => showPosition().catch(fail), 250);
-    if (/\b(fosse|piscine|pool)\b/i.test(site.value) && !training.checked) {
+    if (POOL.test(site.value) && !training.checked) {
       training.checked = true;
       order.disabled = true;
     }
@@ -137,16 +153,7 @@ export async function formView(uid) {
   training.addEventListener("change", () => { order.disabled = training.checked; });
   await showPosition();
 
-  function amount(input, label, whole = false) {
-    const value = readNumber(input.value);
-    if (Number.isNaN(value) || value < 0 || (whole && !Number.isInteger(value))) {
-      input.focus();
-      throw new Error(t("invalid_number", { label }));
-    }
-    return value;
-  }
-
-  const pressure = (item) => (item.unknown || !item.input.value.trim() ? 0 : amount(item.input, item.label));
+  const pressure = (item) => (item.unknown ? 0 : readAmount(item.input, item.label, { empty: 0 }));
 
   /** Ce que la fiche contient, dans la forme attendue par `save`. */
   const collect = () => ({
@@ -155,10 +162,17 @@ export async function formView(uid) {
     notes: notes.value.trim(),
     rating: rating.value,
     training: training.checked,
-    dive_number: order.value.trim() ? amount(order, t("dive_number"), true) : 0,
-    tank_volume: amount(volume, t("tank_volume")),
+    dive_number: readAmount(order, t("dive_number"), { whole: true, empty: 0 }),
+    tank_volume: readAmount(volume, t("tank_volume")),
     pressure_start: pressure(first),
     pressure_end: pressure(last),
+    visibility: readAmount(visibility, t("visibility"), { empty: -1 }),
+    weight: readAmount(weight, t("weight"), { empty: -1 }),
+    suit: suit.value.trim(),
+    drift: drift.value,
+    species: species.value.trim(),
+    exercises: exercises.value.trim(),
+    ...measured?.collect(),
   });
   function changes() {
     return Object.fromEntries(
@@ -194,12 +208,20 @@ export async function formView(uid) {
           el("small", {}, `#${dive.number} · ${dive.date}`)),
         button(t("save"), submit, { kind: "primary" })),
       el("div", { class: "content form" },
+        measured?.node,
         card("",
-          field(t("site"), site),
+          suggestField(t("site"), site, names.site),
           el("div", { class: "place" }, icon("pin"), where, placeButton),
-          field(t("buddy"), buddy),
+          suggestField(t("buddy"), buddy, names.buddy),
           rating.node,
           field(t("notes"), notes)),
+        card(t("conditions"),
+          el("div", { class: "duo" }, field(t("visibility"), visibility), field(t("weight"), weight)),
+          dive.weight_hint && el("p", { class: "note" }, dive.weight_hint),
+          suggestField(t("suit"), suit, suits(names.suit)),
+          field(t("drift"), drift),
+          field(t("species"), species),
+          field(t("exercises"), exercises)),
         card("",
           el("label", { class: "check" }, training,
             el("span", {}, t("training"), el("small", {}, t("training_hint")))),
@@ -208,16 +230,7 @@ export async function formView(uid) {
           el("div", { class: "trio" },
             field(t("tank_volume"), volume),
             first.node, last.node),
-          first.check, last.check, unknownNote,
-          start.tank_source === "default" && el("p", { class: "note" }, t("tank_default"))))),
-    mounted() {
-      // Apres la mise en place, pour que les etiquettes visent toujours le champ.
-      for (const [input, known] of [[site, names.site], [buddy, names.buddy]]) {
-        const spot = el("span");
-        input.replaceWith(spot);
-        spot.replaceWith(completed(input, known));
-      }
-    },
+          first.check, last.check, unknownNote))),
     refresh: () => !isDirty(),
   };
 }

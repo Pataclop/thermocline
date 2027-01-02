@@ -30,6 +30,8 @@ FICHE_SIZES: dict[str, tuple[float, float]] = {
     "A4": PAPER_SIZES["A4"],
 }
 DEFAULT_FICHE = "A5R"
+MAX_ROWS = 12
+"""Valeurs qui tiennent sur une fiche."""
 
 
 #: Designs de fiche: le classique en noir et blanc, puis ceux de `sheets/`.
@@ -147,7 +149,29 @@ def parameters(
             rows.append((T("Pression"), summary.pressure_label))
         if stats.sac:
             rows.append((T("Conso."), T("{sac:.1f} L/min").format(sac=stats.sac)))
+    if summary.visibility is not None:
+        rows.append((T("Visibilité"), f"{summary.visibility:g} m"))
+    if summary.drift:
+        rows.append((T("Courant"), summary.drift_label))
+    if summary.weight is not None:
+        rows.append((T("Lestage"), f"{summary.weight:g} kg"))
+    if summary.suit:
+        rows.append((T("Combinaison"), summary.suit))
+    # La page a douze places: ce qui s'y lit le moins laisse la sienne.
+    for label in (T("ppO2 max"), T("Temp. max"), T("Mélange"), T("Palier 3-6 m")):
+        if len(rows) > MAX_ROWS:
+            rows = [row for row in rows if row[0] != label]
     return rows
+
+
+def notes(summary: DiveSummary) -> str:
+    """Commentaire imprime, suivi de ce que le plongeur a vu et valide."""
+    parts = [summary.notes.strip()]
+    if summary.species:
+        parts.append(T("Vu : {species}").format(species=summary.species))
+    if summary.exercises:
+        parts.append(T("Exercices : {exercises}").format(exercises=summary.exercises))
+    return "\n".join(part for part in parts if part)
 
 
 def split_parameters(

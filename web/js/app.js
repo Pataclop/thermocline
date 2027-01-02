@@ -6,8 +6,11 @@ import { go, guard, path, startRouter } from "./router.js";
 import { loadSettings, on, refresh, state } from "./store.js";
 import { soon, startSync, sync } from "./sync.js";
 import { button, el, fail, icon, toast } from "./ui.js";
+import { watchVersion } from "./updates.js";
+import { addView } from "./views/add.js";
 import { diveView } from "./views/dive.js";
 import { formView } from "./views/form.js";
+import { diverView, groupView, groupsView, historyView, yearView } from "./views/history.js";
 import { importView, readComputer } from "./views/importer.js";
 import { listPane } from "./views/list.js";
 import { hiddenView, settingsView, syncView, welcomeView } from "./views/settings.js";
@@ -22,7 +25,13 @@ const ROUTES = [
   [/^\/dive\/(.+)$/, diveView, "/", true],
   [/^\/edit\/(.+)$/, formView, "/", true],
   [/^\/import$/, importView, "/", true],
+  [/^\/add$/, addView, "/", true],
   [/^\/stats$/, statsView, "/stats"],
+  [/^\/history$/, historyView, "/stats"],
+  [/^\/year\/(\d{4})$/, yearView, "/stats"],
+  [/^\/groups$/, groupsView, "/stats"],
+  [/^\/group\/(buddy|site)\/(.+)$/, groupView, "/stats"],
+  [/^\/diver$/, diverView, "/stats"],
   [/^\/map$/, sitesView, "/map"],
   [/^\/settings$/, settingsView, "/settings"],
   [/^\/hidden$/, hiddenView, "/settings"],
@@ -47,11 +56,10 @@ async function render(address, { keepScroll = false } = {}) {
   const mine = ++turn;
   const [pattern, build, section, beside] =
     ROUTES.find(([route]) => route.test(address)) ?? [/^/, homeView, "/", true];
-  const argument = address.match(pattern)[1];
-  const uid = argument && decodeURIComponent(argument);
+  const values = address.match(pattern).slice(1).map(decodeURIComponent);
   let next;
   try {
-    next = await build(uid);
+    next = await build(...values);
   } catch (error) {
     if (mine !== turn) return;
     fail(error);
@@ -64,7 +72,7 @@ async function render(address, { keepScroll = false } = {}) {
   guard(view.isDirty ?? null);
   app.dataset.beside = String(Boolean(beside));
   app.dataset.home = String(build === homeView);
-  app.dataset.menu = String(build !== formView && build !== welcomeView);
+  app.dataset.menu = String(![formView, addView, welcomeView].includes(build));
   for (const entry of menu.children) {
     if (entry.hash === `#${section}`) entry.setAttribute("aria-current", "page");
     else entry.removeAttribute("aria-current");
@@ -72,7 +80,7 @@ async function render(address, { keepScroll = false } = {}) {
   main.replaceChildren(view.node);
   view.mounted?.();
   main.scrollTop = keepScroll ? scroll : 0;
-  list.select(uid ?? view.uid ?? null);
+  list.select(values[0] ?? view.uid ?? null);
 }
 
 /** Le carnet a change: la vue se redessine, sauf si elle contient une saisie. */
@@ -138,6 +146,8 @@ async function start() {
     render(path(), { keepScroll: true });
   });
   on("written", soon);
+  on("update", () => list.draw());
+  watchVersion();
   wide.addEventListener("change", () => {
     if (path() === "/") render("/");
   });

@@ -8,9 +8,11 @@ from ..analytics import DiveStats
 from ..i18n import T
 from ..models import Dive
 from ..storage import DiveSummary
-from . import abysses, aquarelle, grandbleu, lagon, maree, retro
+from . import abysses, aquarelle, grandbleu, lagon, maree, retro, year
 from .canvas import Canvas, Data
 from .mapstyle import ready
+
+__all__ = ["DESIGNS", "draw", "labels", "year"]
 
 DESIGNS: dict[str, Callable[[Canvas, Data], None]] = {
     "aquarelle": aquarelle.draw,

@@ -46,8 +46,8 @@ def cards(summary: DiveSummary, dive: Dive, stats: DiveStats) -> list[Card]:
     card("avg_depth", T("Prof. moy"), f"{average:.1f} m" if average else "-",
         T("médiane {median_depth:.1f} m").format(median_depth=stats.median_depth) if followed else "",
     )
-    card("temp", T("Temp. min"),
-        f"{stats.temp_min:.1f} °C" if stats.temp_min is not None else "-",
+    coldest = stats.temp_min if stats.temp_min is not None else summary.temp_min
+    card("temp", T("Temp. min"), f"{coldest:.1f} °C" if coldest is not None else "-",
         T("max {temp_max:.1f} °C").format(temp_max=stats.temp_max) if stats.temp_max is not None else "",
     )
     card("ascent", T("Remontée max"),
@@ -92,14 +92,6 @@ def cards(summary: DiveSummary, dive: Dive, stats: DiveStats) -> list[Card]:
         sac_hint = T("{used:.0f} L, pressions mesurées").format(used=stats.gas_used)
     elif stats.sac and measured:
         sac_hint = T("{used:.0f} L consommés").format(used=stats.gas_used)
-    elif stats.sac:
-        sac_hint = T(
-            "supposé {volume:.0f} L, {start:.0f}→{end:.0f} bar"
-        ).format(
-            volume=summary.tank_volume,
-            start=summary.pressure_start,
-            end=summary.pressure_end,
-        )
     else:
         sac_hint = T("bloc à renseigner") if summary.pressures_known else T("pression inconnue")
     card("sac", T("Conso."),
@@ -232,6 +224,19 @@ def gas_rows(
         ),
     ]
     return rows
+
+
+def conditions_rows(summary: DiveSummary) -> list[tuple[str, str]]:
+    """Conditions notees par le plongeur; ce qui n'est pas connu est omis."""
+    rows = [
+        (T("Visibilité"), f"{summary.visibility:g} m" if summary.visibility is not None else ""),
+        (T("Courant"), summary.drift_label),
+        (T("Lestage"), f"{summary.weight:g} kg" if summary.weight is not None else ""),
+        (T("Combinaison"), summary.suit),
+        (T("Vu sous l'eau"), summary.species),
+        (T("Exercices validés"), summary.exercises),
+    ]
+    return [(label, value) for label, value in rows if value]
 
 
 def device_rows(summary: DiveSummary, dive: Dive) -> list[tuple[str, str]]:

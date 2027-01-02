@@ -186,6 +186,9 @@ class SettingsDialog(QtWidgets.QDialog):
                 T("Détails"),
                 T("Statistiques"),
                 T("Carnet"),
+                T("Historique"),
+                T("Binômes et sites"),
+                T("Formation"),
             )
         ):
             self.tab_combo.addItem(name, index)
@@ -195,6 +198,11 @@ class SettingsDialog(QtWidgets.QDialog):
             T("Rouvrir la fenêtre à sa taille et à sa place")
         )
         form.addRow("", self.geometry_check)
+
+        self.updates_check = QtWidgets.QCheckBox(
+            T("Prévenir quand une nouvelle version est publiée")
+        )
+        form.addRow("", self.updates_check)
 
         self.confirm_check = QtWidgets.QCheckBox(
             T("Demander confirmation avant de masquer une plongée")
@@ -362,10 +370,9 @@ class SettingsDialog(QtWidgets.QDialog):
         form.addRow(
             self._hint(
                 T(
-                    "Ces valeurs s'appliquent aux plongées importées ensuite, pour "
-                    "afficher une consommation dès le premier import. Une plongée "
-                    "déjà en base garde ce qu'elle a ; vous pouvez toujours saisir "
-                    "les vraies valeurs dans l'onglet Carnet."
+                    "Ces valeurs sont proposées quand vous décochez « Je ne sais pas » "
+                    "dans l'onglet Carnet. Elles ne servent jamais à calculer une "
+                    "consommation à votre place."
                 )
             )
         )
@@ -665,6 +672,7 @@ class SettingsDialog(QtWidgets.QDialog):
         self._select(self.tab_combo, settings.start_tab)
         self.geometry_check.setChecked(settings.remember_geometry)
         self.confirm_check.setChecked(settings.confirm_hide)
+        self.updates_check.setChecked(settings.check_updates)
 
         self._select(self.model_combo, settings.force_model)
         self._select(self.port_combo, settings.port)
@@ -708,6 +716,7 @@ class SettingsDialog(QtWidgets.QDialog):
         settings.start_tab = int(self.tab_combo.currentData())
         settings.remember_geometry = self.geometry_check.isChecked()
         settings.confirm_hide = self.confirm_check.isChecked()
+        settings.check_updates = self.updates_check.isChecked()
 
         settings.force_model = self.model_combo.currentData() or ""
         settings.port = self.port_combo.currentData() or ""

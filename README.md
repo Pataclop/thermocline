@@ -72,7 +72,7 @@ langue. Le modèle est reconnu tout seul au branchement.
 
 **Intégration d'air** — sur l'Icon AIR, le Quad Air, le Smart Air et toute la
 famille Genius, la pression du bloc est **lue dans l'ordinateur**. La fiche
-affiche alors « mesuré » là où les autres modèles affichent « supposé ».
+affiche alors « mesuré » ; sur les autres modèles, c'est à vous de les saisir.
 
 > **Bluetooth.** Les Sirius, Puck 4, Puck Air 2 et certains Quad Ci ne se
 > connectent qu'en Bluetooth. Leur format de données est géré ici, mais
@@ -113,7 +113,10 @@ la relecture de l'historique complet.
 | **Oxygène et tissus** | ppO2 avec les seuils 1,4 / 1,6 bar, CNS et OTU cumulés, compartiment directeur et plafond, profondeur équivalente air, charge des 16 compartiments à la sortie. |
 | **Détails** | Une cinquantaine de valeurs calculées, la température en fonction de la profondeur, et les données brutes de l'ordinateur. |
 | **Statistiques** | 18 graphiques sur l'ensemble du carnet : répartitions, progressions, cumuls, nuages de points, records. |
-| **Carnet** | Site, binôme, note, bloc et pressions, commentaire, plus l'historique des imports. |
+| **Carnet** | Site, binôme, note, bloc et pressions, conditions (visibilité, courant, lestage, combinaison, espèces vues, exercices), commentaire, plus l'historique des imports. |
+| **Historique** | « Il y a un an… », caps franchis, bilan de chaque année, avec une image à partager. |
+| **Binômes et sites** | Une page par binôme et par site : plongées, dernière sortie, température et visibilité selon le mois. |
+| **Formation** | Niveau, échéances (certificat médical, licence, révision du matériel) avec rappel, exercices validés. |
 
 <table>
 <tr>
@@ -174,10 +177,10 @@ détecté, sans rien écrire en base.
 ### Bloc
 ![Paramètres · Bloc](docs/parametres-bloc.png)
 
-Votre bloc habituel et vos pressions de départ et de fin. Ces valeurs
-s'appliquent aux plongées importées ensuite, pour afficher une consommation dès
-le premier import — sauf si l'ordinateur mesure lui-même la pression, auquel
-cas c'est la mesure qui gagne.
+Votre bloc habituel et vos pressions de départ et de fin. Ces valeurs sont
+proposées quand vous remplissez une fiche ; elles ne servent jamais à calculer une
+consommation à votre place. Si l'ordinateur mesure lui-même la pression, c'est la
+mesure qui gagne.
 
 ### Analyse
 Facteur de gradient, vitesse de remontée maximale, seuils ppO2, bande et durée
@@ -200,18 +203,13 @@ d'aide.
 
 ## Bloc et consommation
 
-Les modèles **sans intégration d'air** ne mesurent pas la pression. Faute de
-mesure, chaque plongée démarre avec les valeurs de
-**Paramètres › Bloc** — par défaut 12 L, 195 bar au départ, 52 bar en sortie —
-qui permettent d'afficher une consommation dès le premier import. Les fiches
-signalent clairement qu'il s'agit d'une hypothèse.
+Les modèles **sans intégration d'air** ne mesurent pas la pression. Tant que vous
+ne l'avez pas saisie, elle est **inconnue** : ni consommation ni courbe de pression
+ne sont calculées, et la plongée ne compte pas dans les statistiques de consommation.
 
-Saisissez vos vraies valeurs dans l'onglet **Carnet** : la mention disparaît, la
-consommation ramenée à la surface (SAC) est recalculée, et la courbe de pression
-du bloc est reconstituée à partir de la profondeur instantanée.
-
-Vous ne connaissez pas la pression de départ ou de fin ? Cochez **Je ne sais pas** :
-ni consommation ni courbe de pression ne sont calculées pour cette plongée.
+Décochez **Je ne sais pas** dans l'onglet **Carnet** et saisissez vos valeurs : la
+consommation ramenée à la surface (SAC) est calculée, et la courbe de pression du
+bloc est reconstituée à partir de la profondeur instantanée.
 
 Sur les modèles **avec intégration d'air**, rien à saisir : les pressions
 viennent de l'ordinateur, et la courbe de pression est une mesure, pas une
@@ -331,7 +329,13 @@ vous perdez un appareil.
   OpenStreetMap la carte affichée, puis les alentours du point choisi, sans envoyer
   le nom du site ni rien du carnet. Quand un site a été placé sur un autre appareil,
   ses alentours sont demandés de la même façon après la synchronisation. Hors des
-  cartes et de la synchronisation, l'application ne va jamais sur Internet.
+  cartes et de la synchronisation, l'application ne va sur Internet que pour demander
+  à GitHub, à l'ouverture, s'il existe une version plus récente. Cela se décoche dans
+  **Paramètres › Interface**.
+- **Ajouter une plongée** (`Ctrl+N`) : pour une plongée faite sans ordinateur. Ce que
+  vous ne savez plus reste « inconnu ».
+- **Modifier plusieurs plongées** : sélectionnez-les avec Ctrl ou Maj, puis
+  « Modifier la sélection… ». Seules les lignes cochées changent.
 - **Numéroter** : votre propre numéro de plongée se saisit dans l'onglet Carnet ;
   les suivantes continuent à partir de lui. Les plongées marquées
   « Entraînement » (fosse, piscine…) ne comptent pas et prennent une décimale (6.1). Un clic droit sur une sélection permet aussi de la

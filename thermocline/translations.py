@@ -366,9 +366,6 @@ EN: dict[str, str] = {
     "{duration} au-delà de {limit:g} bar": "{duration} above {limit:g} bar",
     "{used:.0f} L consommés": "{used:.0f} L used",
     "{used:.0f} L, pressions mesurées": "{used:.0f} L, measured pressures",
-    "supposé {volume:.0f} L, {start:.0f}→{end:.0f} bar": (
-        "assumed {volume:.0f} L, {start:.0f}→{end:.0f} bar"
-    ),
     "bloc à renseigner": "tank not entered",
     "pression inconnue": "pressure unknown",
     "{sac:.1f} L/min": "{sac:.1f} L/min",
@@ -937,15 +934,6 @@ EN: dict[str, str] = {
     "Utiliser les pressions mesurées par l'ordinateur quand il y en a": (
         "Use the pressures measured by the dive computer when there are any"
     ),
-    "Ces valeurs s'appliquent aux plongées importées ensuite, pour afficher une "
-    "consommation dès le premier import. Une plongée déjà en base garde ce "
-    "qu'elle a ; vous pouvez toujours saisir les vraies valeurs dans l'onglet "
-    "Carnet.": (
-        "These values apply to dives imported afterwards, so that consumption "
-        "shows up from the very first import. A dive already in the database "
-        "keeps what it has; you can always enter the real values in the Logbook "
-        "tab."
-    ),
     "Marge appliquée aux M-values au chargement d'une plongée": (
         "Margin applied to the M-values when a dive is loaded"
     ),
@@ -1359,6 +1347,147 @@ EN: dict[str, str] = {
     "Apnée": "Freediving",
     "Trimix": "Trimix",
     "Recycleur semi-fermé": "Semi-closed rebreather",
+    # -- historique, conditions et formation ----------------------------------
+    "Plus qu'une plongée avant la {cap}e": "One more dive until number {cap}",
+    "Plus que {count} plongées avant la {cap}e": "{count} dives to go until number {cap}",
+    "Première plongée d'une heure": "First one-hour dive",
+    "Temps sous l'eau": "Time underwater",
+    "c'est aujourd'hui": "it is today",
+    "demain ({date})": "tomorrow ({date})",
+    "dans {count} jours ({date})": "in {count} days ({date})",
+    "date dépassée depuis le {date}": "expired since {date}",
+    "{hours} heures sous l'eau": "{hours} hours underwater",
+    "{number}e plongée": "Dive number {number}",
+    "Première fois sous {depth} m": "First time below {depth} m",
+    "Binôme le plus fidèle": "Most frequent buddy",
+    "Certificat médical": "Medical certificate",
+    "Licence et assurance": "Licence and insurance",
+    "Révision du matériel": "Gear service",
+    "Il y a un an : {place}": "One year ago: {place}",
+    "Il y a {count} ans : {place}": "{count} years ago: {place}",
+    "La dernière fois en {water} : {weight:g} kg": "Last time in {water}: {weight:g} kg",
+    "Première sortie": "First outing",
+    "Température au fond": "Bottom temperature",
+    "Visibilité moyenne": "Average visibility",
+    "Sites": "Sites",
+    "{count} entraînement": "{count} training session",
+    "{count} entraînements": "{count} training sessions",
+    "{count} sortie": "{count} outing",
+    "{count} sorties": "{count} outings",
+    "visibilité {value:.0f} m": "visibility {value:.0f} m",
+    "{total}, dont {count} nouveau": "{total}, {count} of them new",
+    "{total}, dont {count} nouveaux": "{total}, {count} of them new",
+    "Visibilité": "Visibility",
+    "Courant": "Current",
+    "Lestage": "Weights",
+    "Combinaison": "Suit",
+    "Vu sous l'eau": "Seen underwater",
+    "Exercices validés": "Exercises completed",
+    "Vu : {species}": "Seen: {species}",
+    "Exercices : {exercises}": "Exercises: {exercises}",
+    "Conditions": "Conditions",
+    "faible": "light",
+    "moyen": "moderate",
+    "fort": "strong",
+    "{count} plongée modifiée": "{count} dive changed",
+    "{count} plongées modifiées": "{count} dives changed",
+    "Plus aucune plongée sous ce nom.": "No dive left under this name.",
+    "Mon année sous l'eau": "My year underwater",
+    "plongée": "dive",
+    "sous l'eau": "underwater",
+    "au plus profond": "at the deepest",
+    "Mes sites": "My sites",
+    "Mes binômes": "My buddies",
+    "aucun nom noté": "no name noted",
+    "Les moments forts": "Highlights",
+    # -- onglets Historique, Binomes et sites, Formation ----------------------
+    "Copier l'image": "Copy the image",
+    "Enregistrer l'image": "Save the image",
+    "L'image n'a pas pu être écrite à cet endroit.": "The image could not be written there.",
+    "la consommation n'est pas calculée": "consumption is not calculated",
+    "Ajouter une plongée": "Add a dive",
+    "Ajouter": "Add",
+    "Appliquer": "Apply",
+    "Cochez ce que vous voulez changer ; le reste ne bouge pas.": (
+        "Tick what you want to change; the rest stays as it is."
+    ),
+    "Eau douce": "Fresh water",
+    "Enregistrer…": "Save…",
+    "Entraînement, non compté": "Training, not counted",
+    "Image copiée.": "Image copied.",
+    "Image enregistrée.": "Image saved.",
+    "Modifier {count} plongées": "Edit {count} dives",
+    "Pour une plongée faite sans ordinateur. Laissez « inconnue » ce que vous ne savez plus : rien ne sera inventé.": (
+        "For a dive made without a computer. Leave as “unknown” whatever you no longer remember: nothing will be made up."
+    ),
+    "Pressions inconnues": "Unknown pressures",
+    "Puis collez-la dans un message ou un courriel.": "Then paste it into a message or an email.",
+    "Semi-étanche": "Semi-dry",
+    "Shorty": "Shorty",
+    "Type": "Type",
+    "Vraie plongée": "Real dive",
+    "Étanche": "Drysuit",
+    "Aucun site noté pour l'instant.": "No site recorded yet.",
+    "Aujourd'hui": "Today",
+    "Bilan de l'année": "Year in review",
+    "Décochez si la date n'est pas connue.": "Untick if the date is not known.",
+    "Le bilan de l'année en une image, à enregistrer, à copier ou à envoyer.": (
+        "The year in review as one image, to save, copy or send."
+    ),
+    "Notez-les dans l'onglet Carnet de chaque plongée ou fosse.": (
+        "Record them in the Logbook tab of each dive or pool session."
+    ),
+    "Un rappel s'affiche au-dessus de la liste des plongées quand une échéance approche ou est dépassée. Tout s'enregistre au fur et à mesure.": (
+        "A reminder appears above the dive list when a deadline is near or has passed. Everything is saved as you type."
+    ),
+    "Année": "Year",
+    "Aucun binôme noté. Sélectionnez plusieurs plongées, puis « Modifier la sélection… », pour remplir ce champ en une fois.": (
+        "No buddy recorded. Select several dives, then “Edit selection…”, to fill in this field in one go."
+    ),
+    "Aucun souvenir à cette date.": "No memories on this date.",
+    "Avec qui": "With whom",
+    "Binômes": "Buddies",
+    "Cap": "Milestone",
+    "Caps franchis": "Milestones reached",
+    "Chercher un nom…": "Search for a name…",
+    "Dernière fois": "Last time",
+    "Double-cliquez sur une ligne pour ouvrir la plongée.": "Double-click a row to open the dive.",
+    "Mon niveau et mes échéances": "My level and deadlines",
+    "Niveau": "Level",
+    "Nom": "Name",
+    "Obtenu le": "Obtained on",
+    "Où": "Where",
+    "Profondeur": "Depth",
+    "Selon le mois": "By month",
+    "ex. Niveau 2, Open Water…": "e.g. Advanced Open Water…",
+    "Ajouter une plongée…": "Add a dive…",
+    "Date et heure": "Date and time",
+    "Modifier la sélection…": "Edit selection…",
+    "Mon année {year}": "My year {year}",
+    "Plongée saisie à la main": "Dive entered by hand",
+    "Pour une plongée faite sans ordinateur": "For a dive made without a computer",
+    "Profondeur max": "Max depth",
+    "Sélectionnez plusieurs plongées avec Ctrl ou Maj, puis changez-les ensemble": (
+        "Select several dives with Ctrl or Shift, then change them together"
+    ),
+    "Version {version} disponible": "Version {version} available",
+    "ex. poulpe, deux hippocampes…": "e.g. octopus, two seahorses…",
+    "ex. vidage de masque, assistance…": "e.g. mask clearing, assisted ascent…",
+    "non noté": "not recorded",
+    "Image à partager…": "Image to share…",
+    "La fiche en image, à enregistrer, à copier ou à envoyer.": (
+        "The sheet as an image, to save, copy or send."
+    ),
+    "plongee-{moment:%Y%m%d-%H%M}.png": "dive-{moment:%Y%m%d-%H%M}.png",
+    "Ces valeurs sont proposées quand vous décochez « Je ne sais pas » dans l'onglet Carnet. Elles ne servent jamais à calculer une consommation à votre place.": (
+        "These values are suggested when you untick “I don't know” in the Logbook tab. They are never used to work out a consumption on your behalf."
+    ),
+    "Binômes et sites": "Buddies and sites",
+    "Formation": "Training",
+    "Historique": "History",
+    "Prévenir quand une nouvelle version est publiée": "Tell me when a new version is published",
+    # -- rappels --------------------------------------------------------------
+    "{label} : {text}": "{label}: {text}",
 }
 
 #: Tous les catalogues disponibles, par code de langue.

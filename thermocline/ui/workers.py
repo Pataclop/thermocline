@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PyQt6 import QtCore, sip
 
-from .. import secret_store, sync
+from .. import secret_store, sync, updates
 from ..config import Settings
 from ..i18n import T
 from ..importer import NoPortFoundError, import_from_port, open_source
@@ -49,6 +49,17 @@ def let_go(worker: QtCore.QThread, wait_ms: int) -> bool:
     sip.transferto(worker, None)
     _abandoned.append(worker)
     return False
+
+
+class UpdateWorker(QtCore.QThread):
+    """Demande a GitHub si une version plus recente est publiee."""
+
+    found = QtCore.pyqtSignal(str)
+
+    def run(self) -> None:
+        version = updates.latest()
+        if version:
+            self.found.emit(version)
 
 
 class ImportWorker(QtCore.QThread):

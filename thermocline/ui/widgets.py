@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PyQt6 import QtCore, QtWidgets
 
 from ..i18n import T
@@ -132,9 +134,13 @@ class SectionTitle(QtWidgets.QWidget):
 class PressureField(QtWidgets.QWidget):
     """Pression du bloc, avec une case pour dire qu'on ne la connait pas (0)."""
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(
+        self, usual: Callable[[], float] = lambda: 0.0, parent: QtWidgets.QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self._known = 0.0
+        self._usual = usual
+        """Pression proposee quand le plongeur en saisit une."""
         self.spin = QtWidgets.QDoubleSpinBox()
         self.spin.setRange(0, 400)
         self.spin.setDecimals(0)
@@ -166,7 +172,7 @@ class PressureField(QtWidgets.QWidget):
         if unknown:
             self._known = self.spin.value()
         self.spin.setEnabled(not unknown)
-        self.spin.setValue(0 if unknown else self._known)
+        self.spin.setValue(0 if unknown else self._known or self._usual())
         if not unknown:
             self.spin.setFocus()
             self.spin.selectAll()

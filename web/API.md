@@ -17,13 +17,22 @@ La même page (`web/`) sert partout. Elle parle au carnet, écrit en Python
 |---|---|---|
 | `info` | | `version, language, dives` |
 | `dives` | | liste, la plus récente d'abord |
-| `dive` | `uid` | plongée complète : `form, position, cards, tables, profile, series, tissues, time_at_depth, limits` |
-| `save` | `uid, fields` | la plongée relue ; champs : `site buddy notes rating(0-5) training dive_number(0=auto) tank_volume pressure_start pressure_end` ; une pression à 0 est inconnue, et la consommation n'est pas calculée |
+| `dive` | `uid` | plongée complète : `form` (avec `usual`, pressions à proposer quand on en saisit une, et `weight_hint`), `position, cards, tables, profile, series, tissues, time_at_depth, limits` |
+| `save` | `uid, fields` | la plongée relue ; champs : `site buddy notes rating(0-5) training dive_number(0=auto) tank_volume pressure_start pressure_end` ; une pression à 0 est inconnue, et la consommation n'est pas calculée. Aussi `visibility` et `weight` (-1 efface), `suit`, `drift` (vide, `none light medium strong`), `species`, `exercises`. Si la plongée est `manual` : `started_at` (ISO), `max_depth`, `duration` (s), `temp_min` (-10 efface) |
+| `save_many` | `uids, fields` | mêmes champs pour plusieurs plongées : `message` |
+| `add_dive` | `started_at, max_depth, duration, temp_min, salinity (salt, fresh), site, buddy, training` | l'identifiant d'une plongée faite sans ordinateur |
 | `hide` / `hidden` / `restore` | `uid` / / `serial, fingerprint` | masquage |
 | `join` / `separate` | `uids` / `uid` | réunion de deux enregistrements |
 | `suggestions` | | `site: [...], buddy: [...]` |
 | `sites` / `position` / `set_position` | / `site` / `site, lat, lon` | positions |
 | `overview` | | statistiques |
+| `history` | | `memories` (`text, uid, date`), `reminders` (`key, text, late`), `next`, `milestones` (`title, uid, site, date`), `years` |
+| `review` | `year` | bilan : `facts, places, people, months` |
+| `draw_year` | `year, widths` | le bilan en traits, comme `draw_sheet` |
+| `groups` | | `buddies` et `sites` : `name, count, count_text, last` |
+| `group` | `kind` (`buddy`, `site`), `label` | `name, facts, months, others, position, dives` |
+| `diver` / `set_diver` | / `values` | `values` (`level, level_date, medical_until, licence_until, gear_until`), `deadlines` (`key, label, text, late`), `exercises` |
+| `is_newer` | `version` | vrai si cette version publiée est plus récente |
 | `settings` / `set_settings` | / `values` | réglages |
 | `designs` | | styles de fiche : `[nom, titre]` |
 | `draw_sheet` | `uid, design, speed, map, widths` | la fiche, en traits à dessiner sur un canvas : `width, height` (mm), `marks, placed, zone`. Si `zone` est rempli, la page pose cette question à OpenStreetMap, appelle `save_zone`, puis redemande la fiche |

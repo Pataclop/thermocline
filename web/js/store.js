@@ -3,7 +3,7 @@
 import { platform } from "./platform/index.js";
 import { setLanguage } from "./i18n.js";
 
-export const state = { info: null, settings: null, dives: [] };
+export const state = { info: null, settings: null, dives: [], history: null, update: "" };
 
 const bus = new EventTarget();
 const cache = new Map();
@@ -13,7 +13,7 @@ export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { 
 
 /** Commandes dont le resultat interesse les autres appareils. */
 const SHARED = new Set([
-  "save", "hide", "restore", "join", "separate", "set_position", "import_csv",
+  "save", "save_many", "add_dive", "set_diver", "hide", "restore", "join", "separate", "set_position", "import_csv",
 ]);
 
 export async function call(name, params) {
@@ -28,7 +28,7 @@ export async function call(name, params) {
 /** Relit la liste, puis previent les vues. */
 export async function refresh() {
   cache.clear();
-  state.dives = await call("dives");
+  [state.dives, state.history] = await Promise.all([call("dives"), call("history")]);
   emit("changed");
 }
 
