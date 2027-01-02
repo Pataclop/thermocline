@@ -303,7 +303,8 @@ def _fill_consumption_stats(
             stats.gas_used = round((first - last) * tank_volume, 1)
         stats.gas_remaining_bar = last
 
-    if tank_volume <= 0 or not (pressure_start > pressure_end >= 0):
+    # Zero: pression inconnue, donc ni consommation ni courbe estimee.
+    if tank_volume <= 0 or not (pressure_start > pressure_end > 0):
         return
 
     stats.gas_used = round((pressure_start - pressure_end) * tank_volume, 1)

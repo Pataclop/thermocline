@@ -347,9 +347,11 @@ class SettingsDialog(QtWidgets.QDialog):
         form.addRow(T("Volume du bloc"), self.tank_spin)
 
         self.start_spin = self._spin(0.0, 400.0, " bar", step=5)
+        self.start_spin.setSpecialValueText(T("inconnue"))
         form.addRow(T("Pression de départ"), self.start_spin)
 
         self.end_spin = self._spin(0.0, 400.0, " bar", step=5)
+        self.end_spin.setSpecialValueText(T("inconnue"))
         form.addRow(T("Pression de fin"), self.end_spin)
 
         self.device_tank_check = QtWidgets.QCheckBox(

@@ -18,7 +18,7 @@ La même page (`web/`) sert partout. Elle parle au carnet, écrit en Python
 | `info` | | `version, language, dives` |
 | `dives` | | liste, la plus récente d'abord |
 | `dive` | `uid` | plongée complète : `form, position, cards, tables, profile, series, tissues, time_at_depth, limits` |
-| `save` | `uid, fields` | la plongée relue ; champs : `site buddy notes rating(0-5) training dive_number(0=auto) tank_volume pressure_start pressure_end` |
+| `save` | `uid, fields` | la plongée relue ; champs : `site buddy notes rating(0-5) training dive_number(0=auto) tank_volume pressure_start pressure_end` ; une pression à 0 est inconnue, et la consommation n'est pas calculée |
 | `hide` / `hidden` / `restore` | `uid` / / `serial, fingerprint` | masquage |
 | `join` / `separate` | `uids` / `uid` | réunion de deux enregistrements |
 | `suggestions` | | `site: [...], buddy: [...]` |

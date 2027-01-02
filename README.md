@@ -210,6 +210,9 @@ Saisissez vos vraies valeurs dans l'onglet **Carnet** : la mention disparaît, l
 consommation ramenée à la surface (SAC) est recalculée, et la courbe de pression
 du bloc est reconstituée à partir de la profondeur instantanée.
 
+Vous ne connaissez pas la pression de départ ou de fin ? Cochez **Je ne sais pas** :
+ni consommation ni courbe de pression ne sont calculées pour cette plongée.
+
 Sur les modèles **avec intégration d'air**, rien à saisir : les pressions
 viennent de l'ordinateur, et la courbe de pression est une mesure, pas une
 estimation.

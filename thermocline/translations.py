@@ -370,6 +370,7 @@ EN: dict[str, str] = {
         "assumed {volume:.0f} L, {start:.0f}→{end:.0f} bar"
     ),
     "bloc à renseigner": "tank not entered",
+    "pression inconnue": "pressure unknown",
     "{sac:.1f} L/min": "{sac:.1f} L/min",
     # -- graphiques ---------------------------------------------------------
     "Vue d'ensemble du profil : déplacez ou redimensionnez la fenêtre claire "
@@ -467,6 +468,9 @@ EN: dict[str, str] = {
     "si remontée immédiate": "if surfacing right now",
     "Aucune exposition cumulée : la ppO2 est restée sous 0,5 bar.": (
         "No cumulative exposure: ppO2 stayed below 0.5 bar."
+    ),
+    "Pression de départ ou de fin inconnue :\npas de courbe de consommation pour cette plongée.": (
+        "Start or end pressure unknown:\nno consumption curve for this dive."
     ),
     "Renseignez le bloc et les pressions dans l'onglet Carnet\npour estimer la "
     "courbe de consommation.": (
@@ -658,11 +662,13 @@ EN: dict[str, str] = {
     "Quand l'ordinateur ne mesure pas la pression du bloc, saisir ici le bloc "
     "et les pressions permet de calculer la consommation ramenée à la surface "
     "et d'estimer la courbe de pression. Les modèles à intégration d'air "
-    "remplissent ces champs tout seuls.": (
+    "remplissent ces champs tout seuls. Si vous ne connaissez pas une des "
+    "pressions, cochez « Je ne sais pas » : rien n'est calculé.": (
         "When the dive computer does not measure tank pressure, entering the "
         "tank and pressures here yields surface air consumption and an "
         "estimated pressure curve. Air-integrated models fill these fields in "
-        "by themselves."
+        "by themselves. If you do not know one of the pressures, tick “I don't "
+        "know”: nothing is computed."
     ),
     "Enregistrer": "Save",
     "Historique des imports": "Import history",
@@ -778,9 +784,6 @@ EN: dict[str, str] = {
     " (valeur par défaut)": " (default value)",
     " (mesuré par l'ordinateur)": " (measured by the dive computer)",
     "Pressions": "Pressures",
-    "{pressure_start:.0f} → {pressure_end:.0f} bar": (
-        "{pressure_start:.0f} → {pressure_end:.0f} bar"
-    ),
     "Gaz consommé": "Gas used",
     "— Modèle ZH-L16C —": "— ZH-L16C model —",
     "facteur de gradient {value} %": "gradient factor {value} %",
@@ -1191,6 +1194,11 @@ EN: dict[str, str] = {
     "Avec {buddy}": "With {buddy}",
     # -- choix du lieu ------------------------------------------------------
     "non renseignée": "not rated",
+    "inconnue": "unknown",
+    "Je ne sais pas": "I don't know",
+    "La consommation et la courbe de pression ne sont alors pas calculées.": (
+        "Consumption and the pressure curve are then not computed."
+    ),
     "De 1 à 5, ou rien si vous ne notez pas la plongée.": (
         "From 1 to 5, or nothing if you do not rate the dive."
     ),

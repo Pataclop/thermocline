@@ -206,6 +206,9 @@ Enter your real values in the **Logbook** tab: the mention disappears, surface
 air consumption (SAC) is recomputed, and the tank pressure curve is
 reconstructed from the instantaneous depth.
 
+Don't know the start or end pressure? Tick **I don't know**: neither consumption
+nor pressure curve is computed for that dive.
+
 On models **with air integration** there is nothing to enter: the pressures come
 from the computer, and the pressure curve is a measurement, not an estimate.
 

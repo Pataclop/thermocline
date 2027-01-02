@@ -101,7 +101,7 @@ def cards(summary: DiveSummary, dive: Dive, stats: DiveStats) -> list[Card]:
             end=summary.pressure_end,
         )
     else:
-        sac_hint = T("bloc à renseigner")
+        sac_hint = T("bloc à renseigner") if summary.pressures_known else T("pression inconnue")
     card("sac", T("Conso."),
         T("{sac:.1f} L/min").format(sac=stats.sac) if stats.sac else "-",
         sac_hint,
@@ -203,7 +203,7 @@ def gas_rows(
             (T("Bloc"), f"{summary.tank_volume:.1f} L{suffix}"),
             (
                 T("Pressions"),
-                T("{pressure_start:.0f} → {pressure_end:.0f} bar").format(pressure_start=summary.pressure_start, pressure_end=summary.pressure_end),
+                summary.pressure_label,
             ),
             (T("Gaz consommé"), f"{stats.gas_used:.0f} L" if stats.gas_used else "-"),
             (T("Consommation (SAC)"), T("{sac:.1f} L/min").format(sac=stats.sac) if stats.sac else "-"),

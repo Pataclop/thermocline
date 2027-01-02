@@ -129,6 +129,49 @@ class SectionTitle(QtWidgets.QWidget):
         self.subtitle.setVisible(bool(subtitle))
 
 
+class PressureField(QtWidgets.QWidget):
+    """Pression du bloc, avec une case pour dire qu'on ne la connait pas (0)."""
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._known = 0.0
+        self.spin = QtWidgets.QDoubleSpinBox()
+        self.spin.setRange(0, 400)
+        self.spin.setDecimals(0)
+        self.spin.setSuffix(T(" bar"))
+        self.spin.setSpecialValueText(T("inconnue"))
+        self.unknown = QtWidgets.QCheckBox(T("Je ne sais pas"))
+        self.unknown.setToolTip(
+            T("La consommation et la courbe de pression ne sont alors pas calculées.")
+        )
+        self.unknown.toggled.connect(self._on_toggled)
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.spin, stretch=1)
+        layout.addWidget(self.unknown)
+        self.setFocusProxy(self.spin)
+
+    def value(self) -> float:
+        return self.spin.value()
+
+    def setValue(self, value: float) -> None:  # noqa: N802 - comme une QSpinBox
+        self._known = value
+        blocked = self.unknown.blockSignals(True)
+        self.unknown.setChecked(value <= 0)
+        self.unknown.blockSignals(blocked)
+        self.spin.setValue(value)
+        self.spin.setEnabled(value > 0)
+
+    def _on_toggled(self, unknown: bool) -> None:
+        if unknown:
+            self._known = self.spin.value()
+        self.spin.setEnabled(not unknown)
+        self.spin.setValue(0 if unknown else self._known)
+        if not unknown:
+            self.spin.setFocus()
+            self.spin.selectAll()
+
+
 def scrollable(widget: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
     """Emballe un widget dans une zone defilante sans bordure."""
     area = QtWidgets.QScrollArea()

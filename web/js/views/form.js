@@ -63,6 +63,29 @@ function ratingField(start, onchange) {
   };
 }
 
+/** Pression du bloc, avec la case qui la declare inconnue: 0 dans le carnet. */
+function pressureField(start, label, unknownLabel, onchange) {
+  let known = start > 0 ? String(start) : "";
+  const input = el("input", { type: "text", inputmode: "decimal", autocomplete: "off" });
+  const box = el("input", { type: "checkbox", checked: !(start > 0), onchange: () => {
+    if (box.checked) known = input.value;
+    draw();
+    if (!box.checked) input.focus();
+    onchange();
+  } });
+  function draw() {
+    input.disabled = box.checked;
+    input.value = box.checked ? "" : known;
+    input.placeholder = box.checked ? t("unknown") : "";
+  }
+  draw();
+  return {
+    input, label, node: field(label, input),
+    check: el("label", { class: "check" }, box, el("span", {}, unknownLabel)),
+    get unknown() { return box.checked; },
+  };
+}
+
 export async function formView(uid) {
   const dive = await loadDive(uid);
   const names = await call("suggestions");
@@ -75,8 +98,11 @@ export async function formView(uid) {
   const order = text(start.dive_number || "", { inputmode: "numeric", placeholder: t("automatic") });
   const training = el("input", { type: "checkbox", checked: start.training });
   const volume = number(start.tank_volume);
-  const first = number(start.pressure_start);
-  const last = number(start.pressure_end);
+  const unknownNote = el("p", { class: "note" }, t("unknown_hint"));
+  const showUnknown = () => { unknownNote.hidden = !first.unknown && !last.unknown; };
+  const first = pressureField(start.pressure_start, t("pressure_start"), t("start_unknown"), showUnknown);
+  const last = pressureField(start.pressure_end, t("pressure_end"), t("end_unknown"), showUnknown);
+  showUnknown();
   const notes = el("textarea", { rows: "6", value: start.notes });
   const rating = ratingField(start.rating, () => {});
 
@@ -120,6 +146,8 @@ export async function formView(uid) {
     return value;
   }
 
+  const pressure = (item) => (item.unknown || !item.input.value.trim() ? 0 : amount(item.input, item.label));
+
   /** Ce que la fiche contient, dans la forme attendue par `save`. */
   const collect = () => ({
     site: site.value.trim(),
@@ -129,8 +157,8 @@ export async function formView(uid) {
     training: training.checked,
     dive_number: order.value.trim() ? amount(order, t("dive_number"), true) : 0,
     tank_volume: amount(volume, t("tank_volume")),
-    pressure_start: amount(first, t("pressure_start")),
-    pressure_end: amount(last, t("pressure_end")),
+    pressure_start: pressure(first),
+    pressure_end: pressure(last),
   });
   function changes() {
     return Object.fromEntries(
@@ -179,8 +207,8 @@ export async function formView(uid) {
         card(t("tank"),
           el("div", { class: "trio" },
             field(t("tank_volume"), volume),
-            field(t("pressure_start"), first),
-            field(t("pressure_end"), last)),
+            first.node, last.node),
+          first.check, last.check, unknownNote,
           start.tank_source === "default" && el("p", { class: "note" }, t("tank_default"))))),
     mounted() {
       // Apres la mise en place, pour que les etiquettes visent toujours le champ.

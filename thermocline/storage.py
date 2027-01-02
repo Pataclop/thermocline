@@ -210,6 +210,22 @@ class DiveSummary:
         return f"{self.max_depth:.1f} m" if self.max_depth > 0 else "-"
 
     @property
+    def pressures_known(self) -> bool:
+        """Une pression de zero veut dire que le plongeur ne la connait pas."""
+        return self.pressure_start > 0 and self.pressure_end > 0
+
+    @property
+    def pressure_label(self) -> str:
+        """`200 → 50 bar`, ou `200 → ? bar` quand une des deux est inconnue."""
+        if self.pressure_start <= 0 and self.pressure_end <= 0:
+            return "-"
+        start, end = (
+            f"{value:.0f}" if value > 0 else "?"
+            for value in (self.pressure_start, self.pressure_end)
+        )
+        return f"{start} → {end} bar"
+
+    @property
     def gas_label(self) -> str:
         return " / ".join(g.label for g in self.gasmixes) if self.gasmixes else "-"
 
@@ -487,7 +503,8 @@ class Database:
     ) -> None:
         """Met a jour les champs saisis par le plongeur.
 
-        `None` laisse un champ tel quel; `dive_number=0` retire le numero.
+        `None` laisse un champ tel quel; `dive_number=0` retire le numero, et
+        une pression de zero la declare inconnue.
         """
         updates: dict[str, object | None] = {
             "site": site,

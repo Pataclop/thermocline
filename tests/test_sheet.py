@@ -62,6 +62,14 @@ class SheetTests(unittest.TestCase):
         self.assertIn("Conso.", self.rows(source="user"))
         self.assertIn("Pression", self.rows(source="device"))
 
+    def test_unknown_pressure_is_not_printed(self) -> None:
+        for name in ("pressure_start", "pressure_end"):
+            summary, dive = example(source="user")
+            setattr(summary, name, 0.0)
+            rows = dict(sheet.parameters(summary, dive, compute(summary, dive)))
+            self.assertNotIn("Conso.", rows)
+            self.assertNotIn("Pression", rows)
+
     def test_dive_without_profile_uses_the_summary(self) -> None:
         rows = self.rows(profile=False)
         self.assertEqual(rows["Prof. moy"], "9.0 m")

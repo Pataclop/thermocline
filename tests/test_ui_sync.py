@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.test_sync import FakeGitHub
-from thermocline import config, i18n, places, secret_store, sync
+from thermocline import analytics, config, csv_import, i18n, places, secret_store, sync
 from thermocline.importer import import_dives
 from thermocline.simulator import SimulatedDevice
 from thermocline.storage import Database
@@ -306,6 +306,45 @@ class WindowTests(WindowCase):
         self.settle(window)
         saved = self.notes()[uid]
         self.assertEqual((saved["site"], saved["notes"]), ("Le Sec", "en train d'écrire\ndu bord"))
+
+    def test_a_pressure_can_be_unknown(self) -> None:
+        window = self.open("")
+        uid = window.current.uid
+        window.start_spin.setValue(200)
+        window.end_spin.setValue(60)
+        window.save_annotations()
+        self.assertTrue(window.current_stats.sac)
+        window.end_spin.unknown.click()
+        self.assertEqual(window.end_spin.spin.text(), "inconnue")
+        window.end_spin.unknown.click()
+        self.assertEqual(window.end_spin.value(), 60)  # un clic de trop ne perd rien
+        window.end_spin.unknown.click()
+        window.save_annotations()
+        self.assertEqual(window.current.uid, uid)
+        self.assertEqual((window.current.pressure_start, window.current.pressure_end), (200, 0))
+        self.assertIsNone(window.current_stats.sac)
+        moments = [moment for moment, _ in analytics.compute_overview(self.db.list_dives()).sac_progression]
+        self.assertTrue(moments)
+        self.assertNotIn(window.current.started_at, moments)
+        self.assertEqual(window.current_stats.pressure_series, [])
+        low, high = window.rate_plot.item.viewRange()[0]  # axe lie a celui de la pression
+        self.assertGreater(high - low, window.current.duration)
+        self.assertTrue(window.end_spin.unknown.isChecked())
+        self.assertFalse(window.start_spin.unknown.isChecked())
+        target = self.home / "carnet.csv"
+        with mock.patch.object(
+            QtWidgets.QFileDialog, "getSaveFileName", lambda *_args: (str(target), "")
+        ):
+            window.export_csv()
+        row = next(row for row in csv_import.parse_csv_file(target).rows if row.pressure_end == 0)
+        self.assertEqual(row.pressure_start, 200)
+
+    def test_an_empty_logbook_opens(self) -> None:
+        for row in self.db.list_dives():
+            self.db.delete_dive(row.uid)
+        window = self.open("")
+        self.assertIsNone(window.current)
+        window._clear_dive_view()
 
     def test_saving_an_old_form_does_not_undo_what_arrived(self) -> None:
         window = self.open()

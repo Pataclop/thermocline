@@ -795,29 +795,35 @@ class GasPressurePlot(TimeSeriesPanel):
             labelOpts={"position": 0.14, "color": theme.WARN},
         )
         self.curve = self.add_curve("pression", theme.ACCENT, 1.8, fill="#38bdf822")
-        self.placeholder = pg.TextItem(
-            T("Renseignez le bloc et les pressions dans l'onglet Carnet\n"
-            "pour estimer la courbe de consommation."),
-            color=theme.TEXT_MUTED,
-            anchor=(0.5, 0.5),
-        )
+        self.placeholder = pg.TextItem("", color=theme.TEXT_MUTED, anchor=(0.5, 0.5))
         self.item.addItem(self.placeholder)
         self.setToolTip(T(PRESSURE_TOOLTIP))
 
-    def show_series(self, series: list[tuple[int, float]], measured: bool) -> None:
+    def show_series(
+        self, series: list[tuple[int, float]], measured: bool, known: bool = True, end: float = 60
+    ) -> None:
+        # L'axe du temps est lie a celui des voisins: sans courbe, il doit quand
+        # meme couvrir toute la plongee.
+        self.item.setXRange(0, end, padding=0.01)
         self.placeholder.setVisible(not series)
+        self.placeholder.setText(
+            T("Renseignez le bloc et les pressions dans l'onglet Carnet\n"
+            "pour estimer la courbe de consommation.")
+            if known else
+            T("Pression de départ ou de fin inconnue :\n"
+            "pas de courbe de consommation pour cette plongée.")
+        )
         if not series:
             self.curve.setData([], [])
-            # Repere fixe: sans donnees, le texte se retrouverait a l'abscisse 0
-            # et donc a moitie hors du cadre.
-            self.item.setXRange(0, 60, padding=0)
+            # Repere fixe: sans donnees, le texte sortirait a moitie du cadre.
             self.item.setYRange(0, 220, padding=0)
-            self.placeholder.setPos(30, 120)
+            self.placeholder.setPos(end / 2, 120)
             self.item.setTitle("")
             return
         times = [t for t, _ in series]
         values = [v for _, v in series]
         self.curve.setData(times, values)
+        self.item.enableAutoRange(axis="y")
         self.item.setTitle(
             T("Pression mesurée") if measured else T("Pression estimée (consommation constante)"),
             color=theme.TEXT,

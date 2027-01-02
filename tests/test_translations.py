@@ -41,7 +41,7 @@ SAME_IN_BOTH = {
     "{atmospheric:.3f} bar", "{ascent_rate_max:.1f} m/min",
     "{ascent_rate_avg:.1f} m/min", "{descent_rate_max:.1f} m/min",
     "{descent_rate_avg:.1f} m/min", "{depth_profile_area:.0f} m.min",
-    "{pressure_start:.0f} → {pressure_end:.0f} bar", "  ·  {pressure:.0f} bar",
+    "  ·  {pressure:.0f} bar",
     "max {temp_max:.1f} °C",
 }
 

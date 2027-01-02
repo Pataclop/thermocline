@@ -86,6 +86,22 @@ class MobileTest(unittest.TestCase):
         self.assertEqual({known[name] for name in ("Prof. max", "Durée", "Prof. moy", "Remontée max")}, {"-"})
         self.assertNotIn("0.0 m", str(dive["cards"]))
 
+    def test_an_unknown_pressure_computes_no_consumption(self) -> None:
+        self.ok("demo")
+        uid = self.ok("dives")[0]["uid"]
+        known = {"tank_volume": 12, "pressure_start": 200, "pressure_end": 60}
+        before = self.ok("save", uid=uid, fields=known)
+        self.assertTrue(before["series"]["pressure"])
+        for name, text in (("pressure_start", "? → 60 bar"), ("pressure_end", "200 → ? bar")):
+            dive = self.ok("save", uid=uid, fields={**known, name: 0})
+            card = next(card for card in dive["cards"] if card["label"] == "Conso.")
+            self.assertEqual((card["value"], card["hint"]), ("-", "pression inconnue"))
+            self.assertEqual(dive["series"]["pressure"], [])
+            self.assertIn(["Pressions", text], dive["tables"][1]["rows"])
+            self.assertEqual(dive["form"][name], 0)
+        again = self.ok("save", uid=uid, fields=known)
+        self.assertEqual(again["series"]["pressure"], before["series"]["pressure"])
+
     def test_every_design_becomes_marks_for_the_page(self) -> None:
         # Les styles que la page mesure: un design qui en demande un autre echoue ici.
         script = (Path(__file__).parent.parent / "web/js/sheet.js").read_text(encoding="utf-8")

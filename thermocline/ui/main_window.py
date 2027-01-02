@@ -43,7 +43,7 @@ from .plots import (
 )
 from .printing import PrintableDive, PrintDialog
 from .settings_dialog import SettingsDialog
-from .widgets import CardRow, KeyValueTable, SectionTitle, scrollable
+from .widgets import CardRow, KeyValueTable, PressureField, SectionTitle, scrollable
 from .workers import ImportWorker, SyncWorker, let_go
 
 log = logging.getLogger(__name__)
@@ -911,12 +911,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tank_spin.setRange(0, 40)
         self.tank_spin.setDecimals(1)
         self.tank_spin.setSuffix(" L")
-        self.start_spin = QtWidgets.QDoubleSpinBox()
-        self.start_spin.setRange(0, 400)
-        self.start_spin.setSuffix(T(" bar"))
-        self.end_spin = QtWidgets.QDoubleSpinBox()
-        self.end_spin.setRange(0, 400)
-        self.end_spin.setSuffix(T(" bar"))
+        self.start_spin = PressureField()
+        self.end_spin = PressureField()
 
         form.addRow(T("Numéro"), self.number_spin)
         form.addRow(T("Site"), site_row)
@@ -935,7 +931,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 "ici le bloc et les pressions permet de calculer la "
                 "consommation ramenée à la surface et d'estimer la courbe de "
                 "pression. Les modèles à intégration d'air remplissent ces "
-                "champs tout seuls."
+                "champs tout seuls. Si vous ne connaissez pas une des "
+                "pressions, cochez « Je ne sais pas » : rien n'est calculé."
             )
         )
         hint.setObjectName("subtitle")
@@ -1106,7 +1103,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.dive_title.set_text(f"#{summary.number_text} · {title}", subtitle)
 
         self._fill_cards(summary, dive, stats)
-        self._fill_plots(dive, samples, stats)
+        self._fill_plots(dive, samples, stats, summary.pressures_known)
         self._fill_form(summary)
         self._fill_tables(summary, dive, stats)
 
@@ -1119,13 +1116,14 @@ class MainWindow(QtWidgets.QMainWindow):
             rows[index // 6].set(card.key, card.value, card.hint, colors.get(card.tone))
 
     def _fill_plots(
-        self, dive: Dive, samples: list[Sample], stats: DiveStats
+        self, dive: Dive, samples: list[Sample], stats: DiveStats, pressures_known: bool
     ) -> None:
         self.profile_plot.show_dive(dive, samples, stats)
         self.navigator.show_dive(samples)
         self.rate_plot.show_series(stats.ascent_series)
         self.pressure_plot.show_series(
-            stats.pressure_series, measured=any(s.pressure for s in samples)
+            stats.pressure_series, measured=any(s.pressure for s in samples),
+            known=pressures_known, end=samples[-1].time if samples else 60,
         )
         self.time_at_depth_plot.show_buckets(
             [(low, seconds / 60.0) for low, seconds in stats.time_at_depth], 3.0
@@ -1730,8 +1728,10 @@ class MainWindow(QtWidgets.QMainWindow):
                         row.buddy,
                         row.rating or "",
                         f"{row.tank_volume:.1f}" if row.tank_volume else "",
-                        f"{row.pressure_start:.0f}" if row.pressure_start else "",
-                        f"{row.pressure_end:.0f}" if row.pressure_end else "",
+                        # Le zero dit « inconnue »; vide, la relecture
+                        # remettrait les valeurs habituelles.
+                        f"{row.pressure_start:.0f}",
+                        f"{row.pressure_end:.0f}",
                         row.notes.replace("\n", " "),
                         row.dive_number or "",
                         1 if row.training else "",

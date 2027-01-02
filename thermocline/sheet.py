@@ -143,14 +143,8 @@ def parameters(
             else T("aucun"),
         ))
     if summary.tank_source in (TankSource.USER.value, TankSource.DEVICE.value):
-        if summary.pressure_start > summary.pressure_end:
-            rows.append((
-                T("Pression"),
-                T("{pressure_start:.0f} → {pressure_end:.0f} bar").format(
-                    pressure_start=summary.pressure_start,
-                    pressure_end=summary.pressure_end,
-                ),
-            ))
+        if summary.pressure_start > summary.pressure_end > 0:
+            rows.append((T("Pression"), summary.pressure_label))
         if stats.sac:
             rows.append((T("Conso."), T("{sac:.1f} L/min").format(sac=stats.sac)))
     return rows

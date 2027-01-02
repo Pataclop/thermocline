@@ -2,6 +2,20 @@
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## 1.5.0
+
+### Français
+
+- **Pression inconnue** : une case « Je ne sais pas » pour la pression de départ et pour
+  celle de fin. La consommation et la courbe de pression de cette plongée ne sont alors
+  pas calculées, et elle ne compte pas dans la courbe de consommation des statistiques.
+
+### English
+
+- **Unknown pressure**: an “I don't know” box for the start and the end pressure. The
+  consumption and pressure curve of that dive are then not computed, and it is left out of
+  the consumption chart in the statistics.
+
 ## 1.4.0
 
 ### Français
